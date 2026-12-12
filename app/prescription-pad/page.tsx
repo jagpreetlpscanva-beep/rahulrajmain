@@ -1,7 +1,4 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { COOKIE_NAME, verifyToken } from "@/lib/auth";
 import { PrescriptionPad, type PadInitial } from "../components/prescription/PrescriptionModule";
 
 export const metadata: Metadata = {
@@ -13,8 +10,6 @@ type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 export default async function PrescriptionPadPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const token = (await cookies()).get(COOKIE_NAME)?.value;
-  if (!verifyToken(token)) redirect("/rx-login?next=/prescription-pad");
 
   // Deep links from the dashboard (all values are validated before use)
   const sp = await searchParams;
