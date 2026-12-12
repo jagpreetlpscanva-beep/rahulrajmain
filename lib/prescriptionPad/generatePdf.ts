@@ -101,6 +101,24 @@ export interface PrescriptionPdfData {
    *  the built-in Hindi default when absent). */
   labels?: Record<string, string>;
   notes: string;
+
+  /* ---- optional report extras (produced by PrescriptionModule.buildReportExtras) ----
+   * NOTE: accepted so callers type-check; the extra report pages that would render
+   * these are not implemented in this generator yet. */
+  lagna?: string;
+  moonSign?: string;
+  nakshatra?: string;
+  planetTable?: { name: string; sign: string; degree: string; nakshatra: string; house: number }[];
+  charts?: { title: string; ascSign: number; planets: PdfPlanet[] }[];
+  dashaTable?: { lord: string; from: string; to: string; years: number; current: boolean }[];
+}
+
+/** Warm the browser cache for the font + letterhead so the first PDF is instant. */
+export function preloadPdfAssets(): void {
+  if (typeof window === "undefined") return;
+  for (const url of ["/fonts/NotoSansDevanagari.ttf", PAGE.backgroundImagePath]) {
+    fetch(url).catch(() => { /* best effort */ });
+  }
 }
 
 /** top-left mm -> pdf-lib bottom-left pt, applying print-mode calibration. */
