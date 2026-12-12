@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { verifyToken, COOKIE_NAME } from "@/lib/auth";
 import { CITIES } from "@/lib/calculators";
 import { computeKundli, chartSvgDataUri, RASHIS, PLANET_COLORS, isPlanetRetrograde, ayanamsa } from "@/lib/vedic";
 import * as A from "astronomy-engine";
@@ -84,8 +82,6 @@ function computeVarshphalChart(
  * North-Indian chart (data URI) to drop straight into the pad.
  */
 export async function POST(req: Request) {
-  const token = (await cookies()).get(COOKIE_NAME)?.value;
-  if (!verifyToken(token)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   let b: Record<string, string | number> = {};
   try {
     b = await req.json();
