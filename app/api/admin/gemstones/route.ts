@@ -1,17 +1,13 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import * as mongoLib from '@/lib/mongodb';
+import { getMongoClient, getDbName } from '@/lib/mongodb';
 import { verifyToken, COOKIE_NAME } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+
 async function getDb() {
-  if ('clientPromise' in mongoLib && (mongoLib as any).clientPromise) {
-    const client = await (mongoLib as any).clientPromise;
-    return client.db();
-  } else if ('connectToDatabase' in mongoLib && typeof (mongoLib as any).connectToDatabase === 'function') {
-    const { db } = await (mongoLib as any).connectToDatabase();
-    return db;
-  }
-  throw new Error('MongoDB connection helper not found in lib/mongodb');
+  const client = await getMongoClient();
+  return client.db(getDbName());
 }
 
 async function verifyAdminSession() {
