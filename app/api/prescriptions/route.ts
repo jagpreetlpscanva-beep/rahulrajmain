@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { verifyToken, COOKIE_NAME } from "@/lib/auth";
 import { newId } from "@/lib/cms";
 import {
   addConsultation,
@@ -17,9 +15,9 @@ import {
 
 export const dynamic = "force-dynamic";
 
+// Prescription pad login removed by owner request — all pad routes are open.
 async function requireAuth() {
-  const token = (await cookies()).get(COOKIE_NAME)?.value;
-  return verifyToken(token);
+  return true;
 }
 
 /** POST — save a consultation (append-only). No admin login needed. */
