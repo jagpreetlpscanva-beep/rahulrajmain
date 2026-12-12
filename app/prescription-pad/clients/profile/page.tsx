@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { ClientProfile } from "../../../components/prescription/ClientProfile";
+import { Clients } from "../../components/prescription/Clients";
 
-export const metadata: Metadata = { title: "Client Profile — Dr. Rahul Raj", robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "Clients — Dr. Rahul Raj",
+  robots: { index: false, follow: false },
+};
 
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const sp = await searchParams;
-  const key = (Array.isArray(sp.key) ? sp.key[0] : sp.key) ?? "";
-  return <ClientProfile clientKey={key} />;
+export default async function Page() {
+  return <Clients />;
 }
