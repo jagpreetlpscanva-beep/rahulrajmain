@@ -9,12 +9,12 @@ import { toHindi } from "@/lib/prescriptionPad/hindi";
 import { computeFullDasha, RASHIS, type MahaDasha } from "@/lib/vedic";
 import { KundaliMilan } from "./KundaliMilan";
 import { BirthChildKundali } from "./BirthChildKundali";
-import { VargaCharts, PDF_ALWAYS } from "./VargaCharts";
+import { PDF_ALWAYS } from "./VargaCharts";
 import type { VargaCode } from "@/lib/varga";
 import { buildVargaChart } from "@/lib/vargaChart";
 import { vargaLongitude } from "@/lib/varga";
 import { SidebarContent, MobileMenu } from "./PadNav";
-import { AspectChart, AspectChips, AspectSummary, AspectTable, enName, type AspectChartData, type AspectPlanet } from "./AspectChart";
+import { AspectChart, AspectChips, AspectSummary, enName, type AspectChartData, type AspectPlanet } from "./AspectChart";
 
 /* ---------------- types ---------------- */
 type Rem = { id: string; planet: string; title: string; enabled?: boolean };
@@ -650,6 +650,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
   type ChartView = "D1" | "D9" | "Gochar" | "Varshphal";
   const [chartView, setChartView] = useState<ChartView>("D1");
   const [aspectSel, setAspectSel] = useState<AspectPlanet | null>(null);
+  const [gocharSel, setGocharSel] = useState<AspectPlanet | null>(null);
   const [activeCat, setActiveCat] = useState("");
   const [dashaOpen, setDashaOpen] = useState(false);
 
@@ -764,15 +765,14 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
   );
 
   /** Zoomed interactive chart (same data as the card). */
-  const zoomModal = (close: () => void) => (
+  const zoomModal = (close: () => void, data: AspectChartData, title: string, sel: AspectPlanet | null, setSel: (p: AspectPlanet | null) => void) => (
     <div className="rx-noprint fixed inset-0 z-[120] grid place-items-center bg-black/70 p-4" onClick={close}>
-      <div role="dialog" aria-modal="true" aria-label={viewTitle} className="relative max-h-[94vh] w-full max-w-[680px] overflow-y-auto rounded-2xl bg-white p-3 sm:p-5" onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="relative max-h-[94vh] w-full max-w-[680px] overflow-y-auto rounded-2xl bg-white p-3 sm:p-5" onClick={(e) => e.stopPropagation()}>
         <button onClick={close} aria-label="Close" className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-ink/10 text-ink">✕</button>
-        <p className="mb-2 px-8 text-center text-xl font-extrabold text-[#8a2020]">{viewTitle}</p>
-        {curView && <AspectChart data={curView} selected={aspectSel} onSelect={setAspectSel} />}
-        <div className="mt-3"><AspectChips data={curView} selected={aspectSel} onSelect={setAspectSel} /></div>
-        <div className="mt-2"><AspectSummary data={curView} selected={aspectSel} /></div>
-        <div className="mt-4"><AspectTable data={curView} /></div>
+        <p className="mb-2 px-8 text-center text-xl font-extrabold text-[#8a2020]">{title}</p>
+        <AspectChart data={data} selected={sel} onSelect={setSel} />
+        <div className="mt-3"><AspectChips data={data} selected={sel} onSelect={setSel} /></div>
+        <div className="mt-2"><AspectSummary data={data} selected={sel} /></div>
       </div>
     </div>
   );
@@ -913,7 +913,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 id="kundli-heading" className={h2}>Kundli</h2>
                 <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chart type">
-                  {([["D1", "D1 Lagna"], ["D9", "D9"], ["Gochar", "Gochar"], ["Varshphal", "Varshphal"]] as [ChartView, string][]).map(([k, label]) => (
+                  {([["D1", "D1 Lagna"], ["D9", "D9"], ["Varshphal", "Varshphal"]] as [ChartView, string][]).map(([k, label]) => (
                     <button
                       key={k}
                       role="tab"
@@ -923,7 +923,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                     >{label}</button>
                   ))}
                   <button
-                    onClick={() => (chartView === "Gochar" ? setGocharZoom(true) : setZoom(true))}
+                    onClick={() => setZoom(true)}
                     disabled={!curView}
                     className="rounded-full border border-[#c8902c]/50 bg-white px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6] disabled:opacity-40"
                   >⤢ Zoom</button>
@@ -937,34 +937,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
               </div>
               <div className="mt-3"><AspectChips data={curView} selected={aspectSel} onSelect={setAspectSel} /></div>
               <div className="mt-3"><AspectSummary data={curView} selected={aspectSel} /></div>
-              {curView && <div className="mt-4"><p className="mb-1.5 text-sm font-extrabold text-[#8a2020]">Planet positions (exact degree in sign)</p><AspectTable data={curView} /></div>}
             </section>
-
-            {/* ---- Charts to print in PDF (+ Varshphal age) ---- */}
-            <VargaCharts
-              kundali={kundali}
-              included={pdfVargas}
-              onIncludedChange={setPdfVargas}
-              footer={
-                <div className="mt-4 flex flex-wrap items-end gap-3">
-                  <div>
-                    <label className={lbl} htmlFor="vp-age">Varshphal age for PDF</label>
-                    <input
-                      id="vp-age"
-                      type="number" min={1} max={120} inputMode="numeric" className={`${inp} w-28`} value={vpAge}
-                      onChange={(e) => { vpManual.current = true; setVpAge(e.target.value); }}
-                    />
-                  </div>
-                  <button type="button" className="rounded-lg border border-[#8a2020]/40 px-3.5 py-2 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6]"
-                    onClick={() => { if (vpCur) { vpManual.current = true; setVpAge(vpCur); } }}>
-                    Current age
-                  </button>
-                  <p className="pb-2 text-xs text-ink/60">
-                    {vp ? `In PDF: Varshphal ${vp.year} · Age ${vp.age} · Solar return ${vp.date}` : "The Varshphal chart is created once the birth details are filled."}
-                  </p>
-                </div>
-              }
-            />
 
             {/* ---- Dasha · Dosha · Yog ---- */}
             <section className={card} aria-labelledby="dasha-heading">
@@ -1108,6 +1081,26 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
 
           {/* ================= RIGHT COLUMN ================= */}
           <div className="min-w-0 space-y-4">
+            {/* ---- Gochar (right of the Lagna kundli) ---- */}
+            <section className={card} aria-labelledby="gochar-heading">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 id="gochar-heading" className={h2}>Gochar</h2>
+                <button
+                  onClick={() => setGocharZoom(true)}
+                  disabled={!aspectViews.Gochar}
+                  className="rounded-full border border-[#c8902c]/50 bg-white px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6] disabled:opacity-40"
+                >⤢ Zoom</button>
+              </div>
+              <p className="mb-2 text-xs text-ink/55">Gochar (current transit)</p>
+              <div className="mx-auto w-full max-w-[560px] rounded-xl border-2 border-[#7a1020]/20 bg-[#fffbf2] p-1.5 sm:p-2">
+                {aspectViews.Gochar
+                  ? <AspectChart data={aspectViews.Gochar} selected={gocharSel} onSelect={setGocharSel} />
+                  : <div className="grid aspect-square w-full place-items-center px-4 text-center text-sm text-ink/45">{kundaliState === "loading" ? "Generating…" : "The Gochar chart appears once the birth details are filled."}</div>}
+              </div>
+              <div className="mt-3"><AspectChips data={aspectViews.Gochar} selected={gocharSel} onSelect={setGocharSel} /></div>
+              <div className="mt-3"><AspectSummary data={aspectViews.Gochar} selected={gocharSel} /></div>
+            </section>
+
             {/* ---- Graha Upay (Remedies) ---- */}
             <section className={card} aria-labelledby="upay-heading">
               <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -1317,8 +1310,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
       </div>
 
       {/* zoom modals — interactive chart, same data as the Kundli card */}
-      {zoom && curView && zoomModal(() => setZoom(false))}
-      {gocharZoom && curView && zoomModal(() => setGocharZoom(false))}
+      {zoom && curView && zoomModal(() => setZoom(false), curView, viewTitle, aspectSel, setAspectSel)}
+      {gocharZoom && aspectViews.Gochar && zoomModal(() => setGocharZoom(false), aspectViews.Gochar, "Gochar (current transit)", gocharSel, setGocharSel)}
 
       {/* print doc */}
       {view === "rx" && portal && createPortal(
