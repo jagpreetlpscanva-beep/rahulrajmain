@@ -14,7 +14,7 @@ import type { VargaCode } from "@/lib/varga";
 import { buildVargaChart } from "@/lib/vargaChart";
 import { vargaLongitude } from "@/lib/varga";
 import { SidebarContent, MobileMenu } from "./PadNav";
-import { AspectChart, AspectChips, AspectSummary, enName, type AspectChartData, type AspectPlanet } from "./AspectChart";
+import { AspectChart, AspectChips, AspectSummary, HI_NAME, hiName, type AspectChartData, type AspectPlanet } from "./AspectChart";
 
 /* ---------------- types ---------------- */
 type Rem = { id: string; planet: string; title: string; enabled?: boolean };
@@ -695,21 +695,21 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kundali, gocharPlanets, vp]);
   const curView = aspectViews[chartView];
-  const viewTitle = chartView === "D1" ? "Lagna Kundli (D1)" : chartView === "D9" ? "Navamsha (D9)" : chartView === "Gochar" ? "Gochar (current transit)" : `Varshphal${vp ? ` ${vp.year} · Age ${vp.age}` : ""}`;
+  const viewTitle = chartView === "D1" ? "लग्न कुण्डली (D1)" : chartView === "D9" ? "नवांश (D9)" : chartView === "Gochar" ? "गोचर (वर्तमान)" : `वर्षफल${vp ? ` ${vp.year} · आयु ${vp.age}` : ""}`;
   const viewEmpty = kundaliState === "loading"
-    ? "Generating…"
+    ? "बन रही है…"
     : chartView === "D1" || chartView === "D9"
-      ? "The kundli appears automatically once the birth details are filled."
-      : chartView === "Gochar" ? "The Gochar chart appears once the birth details are filled." : "The Varshphal chart appears once the birth details are filled.";
+      ? "जन्म विवरण भरते ही कुण्डली अपने आप बन जाएगी।"
+      : chartView === "Gochar" ? "जन्म विवरण भरने पर गोचर कुण्डली दिखेगी।" : "जन्म विवरण भरने पर वर्षफल कुण्डली दिखेगी।";
 
   /* ---- Graha Upay: category tabs ⇄ `rows` (same Row shape as before; one tab = the row(s) with that planet key) ---- */
   const catTabs = useMemo(() => {
     const base: { key: string; title: string }[] = remedyCats.length
       ? remedyCats.filter((c) => c.enabled !== false)
       : [
-          ...PLANETS.map((p) => ({ key: p as string, title: p as string })),
-          { key: "Lagna", title: "Lagna" },
-          { key: MISC_REMEDY_CATEGORY, title: "Special" },
+          ...PLANETS.map((p) => ({ key: p as string, title: HI_NAME[p] })),
+          { key: "Lagna", title: "लग्न" },
+          { key: MISC_REMEDY_CATEGORY, title: "विशेष उपाय" },
         ];
     const known = new Set(base.map((c) => c.key));
     // a loaded record may use a category that is no longer in the list — still show it so nothing is hidden
@@ -760,7 +760,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
   const HistRow = (c: Consultation) => (
     <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-xs">
       <span className="min-w-0"><b className="block truncate">{c.patientName}</b><span className="text-ink/50">{c.mobile} · {new Date(c.createdAt).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span></span>
-      <button onClick={() => load(c)} className="shrink-0 rounded-md bg-[#8a2020] px-2.5 py-1 font-semibold text-white">Open</button>
+      <button onClick={() => load(c)} className="shrink-0 rounded-md bg-[#8a2020] px-2.5 py-1 font-semibold text-white">खोलें</button>
     </li>
   );
 
@@ -789,14 +789,14 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
 
           {view === "rx" && (
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 lg:ml-auto">
-              <button onClick={() => setSideOpen(true)} className={ghost} aria-haspopup="dialog">🔍 Records · Today ({today.length})</button>
-              <button onClick={downloadDigitalPdf} disabled={pdfBusy !== null} className={gold}>{pdfBusy === "digital" ? "Preparing…" : "⬇ Save PDF"}</button>
-              <button onClick={openPrintPdf} disabled={pdfBusy !== null} className={ghost}>{pdfBusy === "print" ? "Preparing…" : "🖨 Print"}</button>
-              <button onClick={shareWhatsApp} className={ghost}>💬 WhatsApp</button>
-              <button onClick={shareEmail} className={ghost}>✉ Email</button>
-              <button onClick={save} disabled={saving} className={gold}>{saving ? "Saving…" : "💾 Save"}</button>
-              <button onClick={resetAll} className={ghost}>＋ New</button>
-              {savedId && <span className="text-xs font-semibold text-emerald-300 sm:text-sm">✓ Saved</span>}
+              <button onClick={() => setSideOpen(true)} className={ghost} aria-haspopup="dialog">🔍 रिकॉर्ड · आज ({today.length})</button>
+              <button onClick={downloadDigitalPdf} disabled={pdfBusy !== null} className={gold}>{pdfBusy === "digital" ? "तैयार हो रहा है…" : "⬇ PDF सेव करें"}</button>
+              <button onClick={openPrintPdf} disabled={pdfBusy !== null} className={ghost}>{pdfBusy === "print" ? "तैयार हो रहा है…" : "🖨 प्रिंट"}</button>
+              <button onClick={shareWhatsApp} className={ghost}>💬 व्हाट्सऐप</button>
+              <button onClick={shareEmail} className={ghost}>✉ ईमेल</button>
+              <button onClick={save} disabled={saving} className={gold}>{saving ? "सेव हो रहा है…" : "💾 सेव करें"}</button>
+              <button onClick={resetAll} className={ghost}>＋ नया</button>
+              {savedId && <span className="text-xs font-semibold text-emerald-300 sm:text-sm">✓ सेव हो गया</span>}
             </div>
           )}
         </div>
@@ -819,46 +819,46 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
       {sideOpen && (
         <div className="rx-noprint fixed inset-0 z-[100]" role="presentation">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSideOpen(false)} />
-          <aside role="dialog" aria-modal="true" aria-label="Records" className="absolute right-0 top-0 flex h-full w-full max-w-[420px] flex-col bg-[#f6efe2] shadow-2xl">
+          <aside role="dialog" aria-modal="true" aria-label="रिकॉर्ड" className="absolute right-0 top-0 flex h-full w-full max-w-[420px] flex-col bg-[#f6efe2] shadow-2xl">
             <div className="flex items-center justify-between bg-[#5f0a14] px-4 py-3 text-white">
-              <p className="text-base font-extrabold">Records</p>
+              <p className="text-base font-extrabold">रिकॉर्ड</p>
               <button onClick={() => setSideOpen(false)} aria-label="Close records" className="grid h-8 w-8 place-items-center rounded-full bg-white/15 hover:bg-white/25">✕</button>
             </div>
             <div className="flex-1 space-y-4 overflow-y-auto p-3">
               <div className="rounded-xl border border-ink/10 bg-white p-3 shadow-sm">
-                <p className="mb-2 text-sm font-bold text-[#8a2020]">🔎 Search by name or mobile</p>
+                <p className="mb-2 text-sm font-bold text-[#8a2020]">🔎 नाम या मोबाइल से खोजें</p>
                 <div className="flex gap-2">
-                  <input value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="Name / mobile…" className="w-full rounded-lg border border-ink/20 px-2.5 py-1.5 text-sm" />
-                  <button onClick={() => search()} className="rounded-lg bg-[#8a2020] px-3 text-sm font-semibold text-white">Search</button>
+                  <input value={searchQ} onChange={(e) => setSearchQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="नाम / मोबाइल…" className="w-full rounded-lg border border-ink/20 px-2.5 py-1.5 text-sm" />
+                  <button onClick={() => search()} className="rounded-lg bg-[#8a2020] px-3 text-sm font-semibold text-white">खोजें</button>
                 </div>
                 {results && (
                   <ul className="mt-2 max-h-56 divide-y divide-ink/10 overflow-y-auto">
-                    {results.length === 0 ? <li className="py-2 text-xs text-ink/50">Nothing found.</li> : results.map(HistRow)}
+                    {results.length === 0 ? <li className="py-2 text-xs text-ink/50">कुछ नहीं मिला।</li> : results.map(HistRow)}
                   </ul>
                 )}
               </div>
               <div className="rounded-xl border border-ink/10 bg-white p-3 shadow-sm">
-                <p className="mb-2 text-sm font-bold text-[#8a2020]">📅 Today&apos;s consultations ({today.length})</p>
-                {today.length === 0 ? <p className="text-xs text-ink/50">No consultations today.</p> : (
+                <p className="mb-2 text-sm font-bold text-[#8a2020]">📅 आज के परामर्श ({today.length})</p>
+                {today.length === 0 ? <p className="text-xs text-ink/50">आज कोई परामर्श नहीं।</p> : (
                   <ul className="max-h-[40vh] divide-y divide-ink/10 overflow-y-auto">{today.map(HistRow)}</ul>
                 )}
               </div>
               <div className="rounded-xl border border-ink/10 bg-white p-3 shadow-sm">
-                <p className="mb-2 text-sm font-bold text-[#8a2020]">📋 Older records — pick a date</p>
+                <p className="mb-2 text-sm font-bold text-[#8a2020]">📋 पुराने रिकॉर्ड — तारीख चुनें</p>
                 <input type="date" value={recDate} onChange={(e) => loadByDate(e.target.value)} className="w-full rounded-lg border border-ink/20 px-2.5 py-1.5 text-sm" />
                 {dateRecs && (
                   <>
-                    <p className="mt-2 text-xs font-semibold text-ink/60">{recDate && fmtDMY(recDate)} — {dateRecs.length} consultation{dateRecs.length === 1 ? "" : "s"}</p>
+                    <p className="mt-2 text-xs font-semibold text-ink/60">{recDate && fmtDMY(recDate)} — {dateRecs.length} परामर्श</p>
                     {dateRecs.length === 0 ? (
-                      <p className="mt-1 text-xs text-ink/50">No records on this date.</p>
+                      <p className="mt-1 text-xs text-ink/50">इस तारीख का कोई रिकॉर्ड नहीं।</p>
                     ) : (
                       <ul className="mt-1 max-h-[50vh] divide-y divide-ink/10 overflow-y-auto">
                         {dateRecs.map((c) => (
                           <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-xs">
                             <span className="min-w-0"><b className="block truncate">{c.patientName}</b><span className="text-ink/50">{c.mobile} · {new Date(c.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span></span>
                             <span className="flex shrink-0 gap-1">
-                              <button onClick={() => load(c)} className="rounded-md bg-[#8a2020] px-2 py-1 font-semibold text-white">Open</button>
-                              <button onClick={() => deleteRec(c.id)} title="Delete" aria-label={`Delete record of ${c.patientName}`} className="rounded-md bg-rose-600 px-2 py-1 font-semibold text-white">🗑</button>
+                              <button onClick={() => load(c)} className="rounded-md bg-[#8a2020] px-2 py-1 font-semibold text-white">खोलें</button>
+                              <button onClick={() => deleteRec(c.id)} title="हटाएँ" aria-label={`Delete record of ${c.patientName}`} className="rounded-md bg-rose-600 px-2 py-1 font-semibold text-white">🗑</button>
                             </span>
                           </li>
                         ))}
@@ -876,22 +876,22 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
         {/* ===== CLIENT CARD (full width) ===== */}
         <section className={card} aria-label="Client details">
           <div className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2 lg:grid-cols-[1.5fr_1.3fr_.8fr_1fr_.8fr_1.2fr]">
-            <div><label className={lbl}>Client name</label><input className={inp} value={patientName} onChange={(e) => setPatientName(e.target.value)} /></div>
-            <div><label className={lbl}>Mobile <span className="font-normal text-ink/45">(optional)</span></label><input className={inp} value={mobile} onChange={(e) => setMobile(e.target.value)} /></div>
+            <div><label className={lbl}>ग्राहक का नाम</label><input className={inp} value={patientName} onChange={(e) => setPatientName(e.target.value)} /></div>
+            <div><label className={lbl}>मोबाइल <span className="font-normal text-ink/45">(वैकल्पिक)</span></label><input className={inp} value={mobile} onChange={(e) => setMobile(e.target.value)} /></div>
             <div>
-              <label className={lbl}>Gender</label>
+              <label className={lbl}>लिंग</label>
               <select className={inp} value={gender} onChange={(e) => setGender(e.target.value)}>
                 <option value="">—</option>
-                <option value="पुरुष">Male</option>
-                <option value="स्त्री">Female</option>
-                <option value="अन्य">Other</option>
+                <option value="पुरुष">पुरुष</option>
+                <option value="स्त्री">स्त्री</option>
+                <option value="अन्य">अन्य</option>
                 {gender && !genderLabel[gender] && <option value={gender}>{gender}</option>}
               </select>
             </div>
-            <div><label className={lbl}>Date of birth</label><input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" maxLength={10} className={inp} value={dobText} onChange={(e) => onDobChange(e.target.value)} /></div>
-            <div><label className={lbl}>Time of birth</label><input type="time" className={inp} value={tob} onChange={(e) => setTob(e.target.value)} /></div>
+            <div><label className={lbl}>जन्म तिथि</label><input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" maxLength={10} className={inp} value={dobText} onChange={(e) => onDobChange(e.target.value)} /></div>
+            <div><label className={lbl}>जन्म समय</label><input type="time" className={inp} value={tob} onChange={(e) => setTob(e.target.value)} /></div>
             <div>
-              <label className={lbl}>Birth place</label>
+              <label className={lbl}>जन्म स्थान</label>
               <input
                 list="rx-cities"
                 className={inp}
@@ -902,7 +902,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
               <datalist id="rx-cities">{CITIES.map((c) => <option key={c.name} value={c.name} />)}</datalist>
             </div>
           </div>
-          <p suppressHydrationWarning className="mt-2 text-xs text-ink/50">Date: {fmtDMY(ymdLocal(now))} · Time: {String(now.getHours()).padStart(2, "0")}:{String(now.getMinutes()).padStart(2, "0")}</p>
+          <p suppressHydrationWarning className="mt-2 text-xs text-ink/50">दिनांक: {fmtDMY(ymdLocal(now))} · समय: {String(now.getHours()).padStart(2, "0")}:{String(now.getMinutes()).padStart(2, "0")}</p>
         </section>
 
         <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
@@ -911,9 +911,9 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
             {/* ---- Kundli ---- */}
             <section className={card} aria-labelledby="kundli-heading">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="kundli-heading" className={h2}>Kundli</h2>
+                <h2 id="kundli-heading" className={h2}>कुण्डली</h2>
                 <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Chart type">
-                  {([["D1", "D1 Lagna"], ["D9", "D9"], ["Varshphal", "Varshphal"]] as [ChartView, string][]).map(([k, label]) => (
+                  {([["D1", "D1 लग्न"], ["D9", "D9 नवांश"], ["Varshphal", "वर्षफल"]] as [ChartView, string][]).map(([k, label]) => (
                     <button
                       key={k}
                       role="tab"
@@ -926,7 +926,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                     onClick={() => setZoom(true)}
                     disabled={!curView}
                     className="rounded-full border border-[#c8902c]/50 bg-white px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6] disabled:opacity-40"
-                  >⤢ Zoom</button>
+                  >⤢ बड़ा करें</button>
                 </div>
               </div>
               <p className="mb-2 text-xs text-ink/55">{viewTitle}</p>
@@ -942,14 +942,14 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
             {/* ---- Dasha · Dosha · Yog ---- */}
             <section className={card} aria-labelledby="dasha-heading">
               <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 id="dasha-heading" className={h2}>Dasha · Dosha · Yog</h2>
-                <span className="shrink-0 text-xs text-ink/50">auto-filled, editable</span>
+                <h2 id="dasha-heading" className={h2}>दशा · दोष · योग</h2>
+                <span className="shrink-0 text-xs text-ink/50">अपने आप भरा, बदल सकते हैं</span>
               </div>
               <div className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-3">
                 {([
-                  ["mahadasha", "Mahadasha", mahadasha, setMahadasha],
-                  ["antardasha", "Antardasha", antardasha, setAntardasha],
-                  ["pratyantar", "Pratyantar", pratyantar, setPratyantar],
+                  ["mahadasha", "महादशा", mahadasha, setMahadasha],
+                  ["antardasha", "अन्तर्दशा", antardasha, setAntardasha],
+                  ["pratyantar", "प्रत्यंतर दशा", pratyantar, setPratyantar],
                 ] as [string, string, string, (v: string) => void][]).map(([key, label, val, set]) => (
                   <div key={key}>
                     <label className={lbl}>{label}</label>
@@ -959,8 +959,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
               </div>
               <div className="mt-3 grid grid-cols-1 gap-3 min-[460px]:grid-cols-2">
                 {([
-                  ["dosha", "Dosha", dosha, setDosha],
-                  ["yog", "Yog", yog, setYog],
+                  ["dosha", "दोष", dosha, setDosha],
+                  ["yog", "योग", yog, setYog],
                 ] as [string, string, string, (v: string) => void][]).map(([key, label, val, set]) => (
                   <div key={key}>
                     <label className={lbl}>{label}</label>
@@ -974,19 +974,19 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                 onClick={() => setDashaOpen((v) => !v)}
                 aria-expanded={dashaOpen}
                 disabled={!fullDasha}
-                title={fullDasha ? undefined : "Available once the birth details are filled"}
+                title={fullDasha ? undefined : "जन्म विवरण भरने पर उपलब्ध"}
                 className="mt-4 rounded-lg border border-[#8a2020]/40 px-3.5 py-2 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6] disabled:opacity-50"
-              >{dashaOpen ? "▾" : "▸"} Full Vimshottari Dasha</button>
+              >{dashaOpen ? "▾" : "▸"} पूरी विंशोत्तरी दशा</button>
 
               {/* ── Full Vimshottari Dasha tree: Maha > Antar > Pratyantar ── */}
               {fullDasha && dashaOpen && (
                 <div className="mt-3 overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-sm">
                   <div className="flex items-center justify-between bg-gradient-to-r from-[#6d1414] to-[#a01414] px-4 py-3">
-                    <p className="text-base font-bold text-white">Vimshottari Dasha</p>
+                    <p className="text-base font-bold text-white">विंशोत्तरी दशा</p>
                     <div className="flex gap-2 text-[10px]">
-                      <span className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-white">Current</span>
-                      <span className="rounded-full bg-white/30 px-2 py-0.5 text-white">Past</span>
-                      <span className="rounded-full bg-blue-400 px-2 py-0.5 font-bold text-white">Future</span>
+                      <span className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-white">वर्तमान</span>
+                      <span className="rounded-full bg-white/30 px-2 py-0.5 text-white">बीती</span>
+                      <span className="rounded-full bg-blue-400 px-2 py-0.5 font-bold text-white">आगामी</span>
                     </div>
                   </div>
 
@@ -1012,9 +1012,9 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                             <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`} />
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className={`text-sm ${titleCl}`}>{enName(maha.lord)} Mahadasha</span>
-                                {isCurr && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-bold text-white">● Now</span>}
-                                {isFut && <span className="rounded-full bg-blue-400/20 px-2 py-0.5 text-[9px] font-semibold text-blue-600">Upcoming</span>}
+                                <span className={`text-sm ${titleCl}`}>{hiName(maha.lord)} महादशा</span>
+                                {isCurr && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-bold text-white">● अभी</span>}
+                                {isFut && <span className="rounded-full bg-blue-400/20 px-2 py-0.5 text-[9px] font-semibold text-blue-600">आगामी</span>}
                               </div>
                               <p className="mt-0.5 text-[11px] text-ink/45">{fmtDate(maha.start)} → {fmtDate(maha.end)}</p>
                             </div>
@@ -1038,8 +1038,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${aCurr ? "bg-amber-500" : "bg-ink/20"}`} />
                                       <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-1">
-                                          <span className={`text-[12px] font-semibold ${aCurr ? "text-amber-800" : "text-ink/65"}`}>{enName(antar.lord)} Antardasha</span>
-                                          {aCurr && <span className="rounded bg-amber-500 px-1.5 py-px text-[9px] font-bold text-white">Running</span>}
+                                          <span className={`text-[12px] font-semibold ${aCurr ? "text-amber-800" : "text-ink/65"}`}>{hiName(antar.lord)} अन्तर्दशा</span>
+                                          {aCurr && <span className="rounded bg-amber-500 px-1.5 py-px text-[9px] font-bold text-white">चालू</span>}
                                         </div>
                                         <p className="text-[10px] text-ink/40">{fmtDate(antar.start)} → {fmtDate(antar.end)}</p>
                                       </div>
@@ -1057,8 +1057,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                                           >
                                             <div className="flex items-center gap-1.5">
                                               {prat.isCurrent && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
-                                              <span>{enName(prat.lord)} Pratyantar</span>
-                                              {prat.isCurrent && <span className="rounded bg-amber-500 px-1 py-px text-[8px] font-bold text-white">Now</span>}
+                                              <span>{hiName(prat.lord)} प्रत्यंतर</span>
+                                              {prat.isCurrent && <span className="rounded bg-amber-500 px-1 py-px text-[8px] font-bold text-white">अभी</span>}
                                             </div>
                                             <span className="text-[10px] text-ink/40">{fmtDate(prat.start)} → {fmtDate(prat.end)}</span>
                                           </div>
@@ -1084,18 +1084,18 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
             {/* ---- Gochar (right of the Lagna kundli) ---- */}
             <section className={card} aria-labelledby="gochar-heading">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="gochar-heading" className={h2}>Gochar</h2>
+                <h2 id="gochar-heading" className={h2}>गोचर</h2>
                 <button
                   onClick={() => setGocharZoom(true)}
                   disabled={!aspectViews.Gochar}
                   className="rounded-full border border-[#c8902c]/50 bg-white px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6] disabled:opacity-40"
-                >⤢ Zoom</button>
+                >⤢ बड़ा करें</button>
               </div>
-              <p className="mb-2 text-xs text-ink/55">Gochar (current transit)</p>
+              <p className="mb-2 text-xs text-ink/55">गोचर (वर्तमान)</p>
               <div className="mx-auto w-full max-w-[560px] rounded-xl border-2 border-[#7a1020]/20 bg-[#fffbf2] p-1.5 sm:p-2">
                 {aspectViews.Gochar
                   ? <AspectChart data={aspectViews.Gochar} selected={gocharSel} onSelect={setGocharSel} />
-                  : <div className="grid aspect-square w-full place-items-center px-4 text-center text-sm text-ink/45">{kundaliState === "loading" ? "Generating…" : "The Gochar chart appears once the birth details are filled."}</div>}
+                  : <div className="grid aspect-square w-full place-items-center px-4 text-center text-sm text-ink/45">{kundaliState === "loading" ? "बन रही है…" : "जन्म विवरण भरने पर गोचर कुण्डली दिखेगी।"}</div>}
               </div>
               <div className="mt-3"><AspectChips data={aspectViews.Gochar} selected={gocharSel} onSelect={setGocharSel} /></div>
               <div className="mt-3"><AspectSummary data={aspectViews.Gochar} selected={gocharSel} /></div>
@@ -1104,8 +1104,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
             {/* ---- Graha Upay (Remedies) ---- */}
             <section className={card} aria-labelledby="upay-heading">
               <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 id="upay-heading" className={h2}>Graha Upay (Remedies)</h2>
-                <span className="shrink-0 text-xs text-ink/50">{totalSelected} selected</span>
+                <h2 id="upay-heading" className={h2}>ग्रह उपाय</h2>
+                <span className="shrink-0 text-xs text-ink/50">{totalSelected} चुने गए</span>
               </div>
 
               <div className="flex flex-wrap gap-2" role="tablist" aria-label="Remedy categories">
@@ -1127,7 +1127,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
               {curCat && (
                 <>
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {remediesFor(curCat).length === 0 && <p className="text-xs text-ink/45 sm:col-span-2">Add remedies for this category in Admin.</p>}
+                    {remediesFor(curCat).length === 0 && <p className="text-xs text-ink/45 sm:col-span-2">इस श्रेणी के उपाय Admin में जोड़ें।</p>}
                     {remediesFor(curCat).map((r) => {
                       const holder = catRowIdx(curCat).find((i) => rows[i].remedies.includes(r.title));
                       const checked = holder !== undefined;
@@ -1143,9 +1143,9 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                               value={rows[holder!].remedyCounts?.[r.title] || ""}
                               onChange={(e) => setCatCount(curCat, r.title, e.target.value)}
                               aria-label={`Count for ${r.title}`}
-                              title="Count / times (optional)"
+                              title="कितनी बार (वैकल्पिक)"
                             >
-                              <option value="">Count</option>
+                              <option value="">संख्या</option>
                               {countOptions.map((c) => <option key={c.id} value={c.title}>{c.title}</option>)}
                             </select>
                           )}
@@ -1157,10 +1157,10 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                   {/* one note per row of this category (normally one; old records with duplicate categories keep every note) */}
                   {(catRowIdx(curCat).length ? catRowIdx(curCat) : [-1]).map((ri, n) => (
                     <div key={`${curCat}-${n}`} className="mt-3">
-                      <label className={lbl}>Note for {catTitle(curCat)}{n > 0 ? ` (${n + 1})` : ""}</label>
+                      <label className={lbl}>{catTitle(curCat)} के लिए टिप्पणी{n > 0 ? ` (${n + 1})` : ""}</label>
                       <input
                         className={inp}
-                        placeholder="Write a note…"
+                        placeholder="टिप्पणी लिखें…"
                         value={ri >= 0 ? rows[ri].notes : ""}
                         onChange={(e) => setCatNote(curCat, ri, e.target.value)}
                         onBlur={() => pruneCat(curCat)}
@@ -1186,18 +1186,18 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
             {/* ---- Anushthan ---- */}
             <section className={card} aria-labelledby="anu-heading">
               <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 id="anu-heading" className={h2}>Anushthan</h2>
-                <span className="shrink-0 text-xs text-ink/50">only the first 3 print in PDF</span>
+                <h2 id="anu-heading" className={h2}>अनुष्ठान</h2>
+                <span className="shrink-0 text-xs text-ink/50">PDF में केवल पहले 3 छपेंगे</span>
               </div>
               {anushthanCatalog.length === 0 ? (
-                <p className="text-xs text-ink/45">Add anushthan in Admin → “Anushthan”, then search for it here.</p>
+                <p className="text-xs text-ink/45">Admin → “Anushthan” में अनुष्ठान जोड़ें, फिर यहाँ खोजें।</p>
               ) : (
                 <>
                   <input
                     className={inp}
                     value={anuQuery}
                     onChange={(e) => setAnuQuery(e.target.value)}
-                    placeholder="🔍 Search anushthan… (type at least 3 letters)"
+                    placeholder="🔍 अनुष्ठान खोजें… (कम से कम 3 अक्षर लिखें)"
                   />
                   {anuQuery.trim().length >= 3 && (() => {
                     const q = anuQuery.trim().toLowerCase();
@@ -1209,7 +1209,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                     return (
                       <ul className="mt-1 max-h-56 divide-y divide-ink/10 overflow-y-auto rounded-lg border border-ink/15 bg-white shadow-sm">
                         {matches.length === 0 ? (
-                          <li className="px-3 py-2 text-xs text-ink/45">No anushthan found.</li>
+                          <li className="px-3 py-2 text-xs text-ink/45">कोई अनुष्ठान नहीं मिला।</li>
                         ) : matches.map((a) => {
                           const hi = anuHi(a);
                           const on = anushthanRows.some((r) => r.title === hi.title);
@@ -1217,7 +1217,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                             <li key={a.id}>
                               <button type="button" onClick={() => toggleAnushthan(a)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-[#8a2020]/5">
                                 <span><b>{hi.title}</b><span className="text-ink/55"> · {hi.purpose} · {hi.dakshina}</span></span>
-                                <span className={`shrink-0 text-xs font-bold ${on ? "text-emerald-600" : "text-[#8a2020]"}`}>{on ? "✓ Added" : "＋ Add"}</span>
+                                <span className={`shrink-0 text-xs font-bold ${on ? "text-emerald-600" : "text-[#8a2020]"}`}>{on ? "✓ जुड़ गया" : "＋ जोड़ें"}</span>
                               </button>
                             </li>
                           );
@@ -1243,52 +1243,52 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
             {/* ---- Gemstones ---- */}
             <section className={card} aria-labelledby="gem-heading">
               <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 id="gem-heading" className={h2}>Gemstones</h2>
-                {gems.length === 1 && gemPrice(gems[0]) && <span className="shrink-0 text-sm text-ink/60">Price: <b className="text-xl text-[#8a2020]">{gemPrice(gems[0])}</b></span>}
+                <h2 id="gem-heading" className={h2}>रत्न</h2>
+                {gems.length === 1 && gemPrice(gems[0]) && <span className="shrink-0 text-sm text-ink/60">मूल्य: <b className="text-xl text-[#8a2020]">{gemPrice(gems[0])}</b></span>}
               </div>
               <div className="space-y-4">
                 {gems.map((g, i) => (
                   <div key={i} className={gems.length > 1 ? "rounded-xl border border-[#8a2020]/15 p-3" : ""}>
                     {gems.length > 1 && (
                       <div className="mb-2 flex items-center justify-between">
-                        <span className="text-sm font-bold text-ink/70">Gemstone {i + 1}</span>
-                        {gemPrice(g) && <span className="text-sm text-ink/60">Price: <b className="text-base text-[#8a2020]">{gemPrice(g)}</b></span>}
+                        <span className="text-sm font-bold text-ink/70">रत्न {i + 1}</span>
+                        {gemPrice(g) && <span className="text-sm text-ink/60">मूल्य: <b className="text-base text-[#8a2020]">{gemPrice(g)}</b></span>}
                       </div>
                     )}
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div><label className={lbl}>Planet</label><select className={inp} value={g.planet} onChange={(e) => loadGemInto(i, e.target.value)}><option value="">—</option>{PLANETS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
-                      <div><label className={lbl}>Stone</label><input className={inp} value={g.stone} onChange={(e) => setGemAt(i, { stone: e.target.value })} /></div>
-                      <div><label className={lbl}>Weight</label><input className={inp} value={g.weight} onChange={(e) => setGemAt(i, { weight: e.target.value })} /></div>
-                      <div><label className={lbl}>Metal</label><input className={inp} value={g.metal} onChange={(e) => setGemAt(i, { metal: e.target.value })} /></div>
+                      <div><label className={lbl}>ग्रह</label><select className={inp} value={g.planet} onChange={(e) => loadGemInto(i, e.target.value)}><option value="">—</option>{PLANETS.map((p) => <option key={p} value={p}>{HI_NAME[p]}</option>)}</select></div>
+                      <div><label className={lbl}>रत्न</label><input className={inp} value={g.stone} onChange={(e) => setGemAt(i, { stone: e.target.value })} /></div>
+                      <div><label className={lbl}>वज़न</label><input className={inp} value={g.weight} onChange={(e) => setGemAt(i, { weight: e.target.value })} /></div>
+                      <div><label className={lbl}>धातु</label><input className={inp} value={g.metal} onChange={(e) => setGemAt(i, { metal: e.target.value })} /></div>
                     </div>
                     <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                      <div><label className={lbl}>Finger</label><input className={inp} value={g.finger} onChange={(e) => setGemAt(i, { finger: e.target.value })} /></div>
-                      <div><label className={lbl}>Day</label><input className={inp} value={g.day} onChange={(e) => setGemAt(i, { day: e.target.value })} /></div>
-                      <div><label className={lbl}>Rudraksha</label><input className={inp} value={g.rudraksha || ""} onChange={(e) => setGemAt(i, { rudraksha: e.target.value })} placeholder="e.g. 7 Mukhi" /></div>
-                      <div><label className={lbl}>Carat / Ratti</label><select className={inp} value={g.carat || ""} onChange={(e) => setGemAt(i, { carat: e.target.value })}><option value="">—</option>{carats.map((c) => <option key={c.id} value={c.title}>{c.title}</option>)}</select></div>
-                      <div><label className={lbl}>Grade</label><select className={inp} value={g.grade || ""} onChange={(e) => setGemAt(i, { grade: e.target.value })}><option value="">— (A)</option>{gemGrades.map((gr) => <option key={gr.id} value={gr.title}>{gr.title}</option>)}</select></div>
+                      <div><label className={lbl}>उंगली</label><input className={inp} value={g.finger} onChange={(e) => setGemAt(i, { finger: e.target.value })} /></div>
+                      <div><label className={lbl}>दिन</label><input className={inp} value={g.day} onChange={(e) => setGemAt(i, { day: e.target.value })} /></div>
+                      <div><label className={lbl}>रुद्राक्ष</label><input className={inp} value={g.rudraksha || ""} onChange={(e) => setGemAt(i, { rudraksha: e.target.value })} placeholder="जैसे 7 मुखी" /></div>
+                      <div><label className={lbl}>कैरेट / रत्ती</label><select className={inp} value={g.carat || ""} onChange={(e) => setGemAt(i, { carat: e.target.value })}><option value="">—</option>{carats.map((c) => <option key={c.id} value={c.title}>{c.title}</option>)}</select></div>
+                      <div><label className={lbl}>श्रेणी</label><select className={inp} value={g.grade || ""} onChange={(e) => setGemAt(i, { grade: e.target.value })}><option value="">— (A)</option>{gemGrades.map((gr) => <option key={gr.id} value={gr.title}>{gr.title}</option>)}</select></div>
                     </div>
                     {!!g.rates?.length && (
                       <div className="mt-3">
-                        <label className={lbl}>Select price</label>
+                        <label className={lbl}>मूल्य चुनें</label>
                         <select
                           className={inp}
                           value={g.rates.find((r) => r.label === g.rateLabel)?.id || ""}
                           onChange={(e) => selectGemRate(i, e.target.value)}
                         >
-                          <option value="">— Choose —</option>
+                          <option value="">— चुनें —</option>
                           {g.rates.map((r) => (
                             <option key={r.id} value={r.id}>{r.label} — ₹{r.price.toLocaleString("en-IN")}</option>
                           ))}
                         </select>
                       </div>
                     )}
-                    {!gemPrice(g) && <p className="mt-2 text-xs text-ink/40">Choose carat &amp; grade → the price fills in automatically (set the rates in Admin).</p>}
+                    {!gemPrice(g) && <p className="mt-2 text-xs text-ink/40">कैरेट और श्रेणी चुनें → मूल्य अपने आप भर जाएगा (दरें Admin में तय करें)।</p>}
                     <div className="mt-3 flex flex-wrap gap-2">
                       {i === gems.length - 1 && (
-                        <button type="button" onClick={() => setGems((gs) => [...gs, blankGem()])} className="rounded-lg border border-[#8a2020]/40 px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6]">＋ Add gemstone</button>
+                        <button type="button" onClick={() => setGems((gs) => [...gs, blankGem()])} className="rounded-lg border border-[#8a2020]/40 px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6]">＋ रत्न जोड़ें</button>
                       )}
-                      <button type="button" onClick={() => setGems((gs) => (gs.length > 1 ? gs.filter((_, idx) => idx !== i) : [blankGem()]))} className="rounded-lg border border-[#8a2020]/40 px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-rose-50">✕ Remove</button>
+                      <button type="button" onClick={() => setGems((gs) => (gs.length > 1 ? gs.filter((_, idx) => idx !== i) : [blankGem()]))} className="rounded-lg border border-[#8a2020]/40 px-3.5 py-1.5 text-sm font-bold text-[#8a2020] hover:bg-rose-50">✕ हटाएँ</button>
                     </div>
                   </div>
                 ))}
@@ -1297,8 +1297,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
 
             {/* ---- Additional notes ---- */}
             <section className={card}>
-              <label className={lbl} htmlFor="rx-notes">Additional notes</label>
-              <textarea id="rx-notes" className={inp} rows={3} placeholder="Write here…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <label className={lbl} htmlFor="rx-notes">अतिरिक्त टिप्पणी</label>
+              <textarea id="rx-notes" className={inp} rows={3} placeholder="यहाँ लिखें…" value={notes} onChange={(e) => setNotes(e.target.value)} />
             </section>
           </div>
         </div>
@@ -1311,7 +1311,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
 
       {/* zoom modals — interactive chart, same data as the Kundli card */}
       {zoom && curView && zoomModal(() => setZoom(false), curView, viewTitle, aspectSel, setAspectSel)}
-      {gocharZoom && aspectViews.Gochar && zoomModal(() => setGocharZoom(false), aspectViews.Gochar, "Gochar (current transit)", gocharSel, setGocharSel)}
+      {gocharZoom && aspectViews.Gochar && zoomModal(() => setGocharZoom(false), aspectViews.Gochar, "गोचर (वर्तमान)", gocharSel, setGocharSel)}
 
       {/* print doc */}
       {view === "rx" && portal && createPortal(
