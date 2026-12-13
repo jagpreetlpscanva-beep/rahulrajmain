@@ -43,10 +43,13 @@ export function planetEn(name: string): AspectPlanet | null {
 }
 /** English label for display; unknown names pass through untouched. */
 export const enName = (name: string) => planetEn(name) ?? name;
+/** Hindi labels for display only; stored values stay as they are. */
+export const HI_NAME: Record<string, string> = { Sun: "सूर्य", Moon: "चंद्र", Mars: "मंगल", Mercury: "बुध", Jupiter: "गुरु", Venus: "शुक्र", Saturn: "शनि", Rahu: "राहु", Ketu: "केतु" };
+export const hiName = (name: string) => HI_NAME[enName(name)] ?? name;
 
-const ABBR: Record<AspectPlanet, string> = { Sun: "Su", Moon: "Mo", Mars: "Ma", Mercury: "Me", Jupiter: "Ju", Venus: "Ve", Saturn: "Sa", Rahu: "Ra", Ketu: "Ke" };
+const ABBR: Record<AspectPlanet, string> = { Sun: "सू", Moon: "चं", Mars: "मं", Mercury: "बु", Jupiter: "गु", Venus: "शु", Saturn: "श", Rahu: "रा", Ketu: "के" };
 const FALLBACK_COLOR: Record<AspectPlanet, string> = { Sun: "#e2661a", Moon: "#3a6ea5", Mars: "#c0392b", Mercury: "#2e8b3d", Jupiter: "#b8860b", Venus: "#8e3a9e", Saturn: "#2b3a9a", Rahu: "#5b3a8a", Ketu: "#7a4a2a" };
-const ord = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
+const ord = (n: number) => `${n}${n === 3 ? "री" : n === 4 ? "थी" : "वीं"}`;
 
 /* ---------------- data shape ---------------- */
 export interface AspectChartData {
@@ -104,7 +107,7 @@ export function AspectChart({ data, selected, onSelect }: { data: AspectChartDat
   items.forEach((list, i) => list.forEach((it, idx) => pos.set(it.key, slot(i, idx, list.length))));
 
   return (
-    <svg viewBox="-4 -4 408 408" className="mx-auto block w-full select-none" role="group" aria-label="North Indian chart — click a planet to see its aspects">
+    <svg viewBox="-4 -4 408 408" className="mx-auto block w-full select-none" role="group" aria-label="उत्तर भारतीय कुण्डली — दृष्टि देखने के लिए ग्रह पर क्लिक करें">
       <defs>
         <marker id={`ah${uid}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill={NAVY} />
@@ -131,7 +134,7 @@ export function AspectChart({ data, selected, onSelect }: { data: AspectChartDat
         const fs = list.length > 4 ? 14 : 16;
         const short = it.deg ? it.deg.replace(/[″"]$/, "") : ""; // chart shows °′ + seconds without the trailing mark
         const degEl = (on: boolean) => short ? <text x={x} y={y + 12} textAnchor="middle" dominantBaseline="central" fontSize={8.5} fontWeight={600} fill={on ? NAVY : "#6b5a44"} pointerEvents="none">{short}</text> : null;
-        if (it.key === "As") return <g key="As" pointerEvents="none"><text x={x} y={y - 4} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={800} fill={it.color}>As</text>{degEl(false)}</g>;
+        if (it.key === "As") return <g key="As" pointerEvents="none"><text x={x} y={y - 4} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={800} fill={it.color}>ल</text>{degEl(false)}</g>;
         const on = selected === it.key;
         const toggle = () => onSelect(on ? null : it.key as AspectPlanet);
         return (
@@ -140,7 +143,7 @@ export function AspectChart({ data, selected, onSelect }: { data: AspectChartDat
             role="button"
             tabIndex={0}
             aria-pressed={on}
-            aria-label={`${it.key} in house ${i + 1}${on ? " — click to clear aspects" : " — click to show aspects"}`}
+            aria-label={`${HI_NAME[it.key]} भाव ${i + 1} में`}
             onClick={toggle}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
             style={{ cursor: "pointer", outline: "none" }}
@@ -177,7 +180,7 @@ export function AspectChart({ data, selected, onSelect }: { data: AspectChartDat
 export function AspectChips({ data, selected, onSelect }: { data: AspectChartData | null; selected: AspectPlanet | null; onSelect: (p: AspectPlanet | null) => void }) {
   const have = useMemo(() => new Set(place(data).map((p) => p.key)), [data]);
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Planets">
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="ग्रह">
       {ASPECT_PLANETS.map((p) => {
         const on = selected === p;
         return (
@@ -188,7 +191,7 @@ export function AspectChips({ data, selected, onSelect }: { data: AspectChartDat
             aria-pressed={on}
             onClick={() => onSelect(on ? null : p)}
             className={`rounded-full border px-3 py-1 text-sm font-semibold transition-colors disabled:opacity-40 ${on ? "border-[#6d1414] bg-[#6d1414] text-white" : "border-[#c8902c]/40 bg-white text-ink/80 hover:border-[#8a2020]/50"}`}
-          >{p}</button>
+          >{HI_NAME[p]}</button>
         );
       })}
     </div>
@@ -199,18 +202,18 @@ export function AspectChips({ data, selected, onSelect }: { data: AspectChartDat
 export function AspectSummary({ data, selected }: { data: AspectChartData | null; selected: AspectPlanet | null }) {
   const placed = useMemo(() => place(data), [data]);
   const sel = selected ? placed.find((p) => p.key === selected) : null;
-  if (!sel) return <p className="rounded-lg bg-[#eef0fb] px-3.5 py-2.5 text-sm text-[#2b3a9a]/80">Click a planet in the chart or below to see its aspects.</p>;
+  if (!sel) return <p className="rounded-lg bg-[#eef0fb] px-3.5 py-2.5 text-sm text-[#2b3a9a]/80">दृष्टि देखने के लिए कुण्डली में या नीचे किसी ग्रह पर क्लिक करें।</p>;
   const hits = planetAspects(sel.key, sel.house);
   return (
     <p className="rounded-lg bg-[#eef0fb] px-3.5 py-2.5 text-sm leading-relaxed text-[#2b3a9a]" aria-live="polite">
-      <b>{sel.key} aspects:</b> <span className="text-[#2b3a9a]/70">(from House {sel.house})</span>{" "}
+      <b>{HI_NAME[sel.key]} की दृष्टि:</b> <span className="text-[#2b3a9a]/70">(भाव {sel.house} से)</span>{" "}
       {hits.map((h, i) => {
         const occ = placed.filter((p) => p.house === h.house && p.key !== sel.key).map((p) => p.key);
         return (
           <span key={h.aspect}>
             {i > 0 && <span className="mx-1 text-[#2b3a9a]/50">·</span>}
-            {ord(h.aspect)} <span className="text-[#2b3a9a]/50">→</span> House {h.house}
-            {occ.length > 0 && <span className="text-[#2b3a9a]/60"> ({occ.join(", ")})</span>}
+            {ord(h.aspect)} <span className="text-[#2b3a9a]/50">→</span> भाव {h.house}
+            {occ.length > 0 && <span className="text-[#2b3a9a]/60"> ({occ.map((o) => HI_NAME[o]).join(", ")})</span>}
           </span>
         );
       })}
