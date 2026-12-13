@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/astro/guard";
+import { requireAdmin } from "@/lib/astro/guard";
 import { cleanLkAgeMap, cleanLkRules, type LkAgeRow, type LkRule } from "@/lib/astro/defaults";
 import { csvObjects, toCsv } from "@/lib/astro/csv";
 import { readAstro, writeAstro } from "@/lib/astro/store";
@@ -13,7 +13,7 @@ const kind = async (ctx: Ctx) => { const { key } = await ctx.params; return key 
 
 /** GET → CSV download */
 export async function GET(_req: Request, ctx: Ctx) {
-  const denied = await requireAuth(); if (denied) return denied;
+  const denied = await requireAdmin(); if (denied) return denied;
   const key = await kind(ctx); if (!key) return NextResponse.json({ error: "Unknown data set" }, { status: 404 });
   const rows = await readAstro<Record<string, unknown>[]>(key);
   return new NextResponse("﻿" + toCsv(key === "lkAgeMap" ? AGE_COLS : RULE_COLS, rows), {
@@ -23,7 +23,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 
 /** POST ?mode=merge|replace  (body = CSV text) → { imported, total } */
 export async function POST(req: Request, ctx: Ctx) {
-  const denied = await requireAuth(); if (denied) return denied;
+  const denied = await requireAdmin(); if (denied) return denied;
   const key = await kind(ctx); if (!key) return NextResponse.json({ error: "Unknown data set" }, { status: 404 });
   const replace = new URL(req.url).searchParams.get("mode") === "replace";
   const objs = csvObjects(await req.text());
