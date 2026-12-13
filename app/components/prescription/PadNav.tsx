@@ -32,7 +32,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Prescription", href: PAD, view: "rx" },
       { label: "Kundali Milan", href: `${PAD}?view=milan`, view: "milan" },
       { label: "Child Birth Kundali", href: `${PAD}?view=birth`, view: "birth" },
-      { label: "Advanced Astro", href: `${PAD}/astro` },
     ],
   },
   {
@@ -56,27 +55,34 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const NAV_HI: Record<string, string> = {
+  "Workspace": "कार्यक्षेत्र", "Dashboard": "डैशबोर्ड", "Prescription": "परामर्श पर्ची", "Kundali Milan": "कुण्डली मिलान", "Child Birth Kundali": "शिशु जन्म कुण्डली",
+  "Client Management": "ग्राहक प्रबंधन", "Booking Page": "बुकिंग पेज", "Calendar": "कैलेंडर", "Clients": "ग्राहक", "Earnings": "आय",
+  "Manage": "प्रबंधन", "Saved Kundalis": "सेव कुण्डलियाँ", "Client Records": "ग्राहक रिकॉर्ड", "Gemstone Catalog": "रत्न सूची", "Panchang": "पंचांग", "Settings": "सेटिंग्स",
+};
+
 /** Sidebar body. Items with a `view` switch in place when `onView` is given (inside the prescription pad). */
 export function SidebarContent({ active, onNavigate, onView, astro }: { active: string; onNavigate?: () => void; onView?: (v: "rx" | "milan" | "birth") => void; astro?: boolean }) {
-  const groups = astro ? [NAV_GROUPS[0], ASTRO_GROUP, ...NAV_GROUPS.slice(1)] : NAV_GROUPS;
+  // Astro Tools और Advanced Astro अभी छिपे हैं। वापस दिखाने के लिए ASTRO_GROUP को यहाँ जोड़ें।
+  const groups = NAV_GROUPS;
   const signOut = async () => {
     try { await fetch("/api/admin/logout", { method: "POST" }); } catch { /* ignore */ }
     window.location.href = "/rx-login";
   };
   const cls = (on: boolean) => `flex items-center justify-between rounded-xl px-4 py-2 text-[14px] font-medium transition-colors ${on ? "bg-[#8b2222] text-white" : "text-[#f6e9dc]/90 hover:bg-white/10"}`;
-  const badge = <span className="rounded-full bg-[#deb35a]/25 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#deb35a]">Soon</span>;
-  const lock = <span aria-label="Locked" role="img" className="text-[13px] opacity-80">🔒</span>;
-  const body = (n: NavItem): ReactNode => <>{n.label}{n.soon && badge}{n.locked && lock}</>;
+  const badge = <span className="rounded-full bg-[#deb35a]/25 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#deb35a]">जल्द</span>;
+  const lock = <span aria-label="बंद" role="img" className="text-[13px] opacity-80">🔒</span>;
+  const body = (n: NavItem): ReactNode => <>{NAV_HI[n.label] ?? n.label}{n.soon && badge}{n.locked && lock}</>;
   return (
     <div className="flex h-full flex-col bg-[#3a1210] text-[#f6e9dc]">
       <div className="px-6 pb-3 pt-6">
-        <p className={`${EYEBROW} text-[#deb35a]`}>Dr. Rahul Raj</p>
-        <p className="mt-2 font-serif text-[24px] leading-tight text-white">Prescription Pad</p>
+        <p className={`${EYEBROW} text-[#deb35a]`}>डॉ० राहुल राज</p>
+        <p className="mt-2 font-serif text-[24px] leading-tight text-white">परामर्श पर्ची</p>
       </div>
       <nav aria-label="Main" className="flex-1 space-y-3 overflow-y-auto px-4 pb-3">
         {groups.map((g) => (
           <div key={g.title}>
-            <p className={`${EYEBROW} mb-1.5 px-4 text-[#deb35a]/70`}>{g.title}</p>
+            <p className={`${EYEBROW} mb-1.5 px-4 text-[#deb35a]/70`}>{NAV_HI[g.title] ?? g.title}</p>
             <div className="space-y-1">
               {g.items.map((n) => {
                 const on = n.label === active;
@@ -90,9 +96,9 @@ export function SidebarContent({ active, onNavigate, onView, astro }: { active: 
         ))}
       </nav>
       <div className="mx-4 border-t border-white/10 px-1 pb-5 pt-3">
-        <a href={`${PAD}/plans`} onClick={onNavigate} className="mb-3 flex items-center justify-center gap-2 rounded-xl bg-[#deb35a] px-4 py-2 text-[13px] font-bold text-[#2b1408] hover:bg-[#e8c070]">🔒 Purchase plan</a>
-        <p className="text-[15px] font-semibold text-white">Dr. Rahul Raj</p>
-        <p className="mt-1 text-sm text-[#f6e9dc]/80">Astrologer · <button onClick={signOut} className="underline-offset-2 hover:underline">Sign out</button></p>
+        <a href={`${PAD}/plans`} onClick={onNavigate} className="mb-3 flex items-center justify-center gap-2 rounded-xl bg-[#deb35a] px-4 py-2 text-[13px] font-bold text-[#2b1408] hover:bg-[#e8c070]">🔒 प्लान खरीदें</a>
+        <p className="text-[15px] font-semibold text-white">डॉ० राहुल राज</p>
+        <p className="mt-1 text-sm text-[#f6e9dc]/80">ज्योतिषी · <button onClick={signOut} className="underline-offset-2 hover:underline">लॉग आउट</button></p>
       </div>
     </div>
   );
