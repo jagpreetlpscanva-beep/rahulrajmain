@@ -159,7 +159,7 @@ export default async function RootLayout({
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var l=localStorage.getItem('siteLang')||'hi';var h=location.hostname;var ex='expires=Thu, 01 Jan 1970 00:00:00 UTC';document.cookie='googtrans=;'+ex+';path=/';document.cookie='googtrans=;'+ex+';path=/;domain='+h;document.cookie='googtrans=;'+ex+';path=/;domain=.'+h;if(l&&l!=='en'){document.cookie='googtrans=/en/'+l+';path=/';document.documentElement.classList.add('gt-translating')}}catch(e){}})();",
+              "(function(){try{var l=localStorage.getItem('siteLang')||'hi';var h=location.hostname;var ex='expires=Thu, 01 Jan 1970 00:00:00 UTC';document.cookie='googtrans=;'+ex+';path=/';document.cookie='googtrans=;'+ex+';path=/;domain='+h;document.cookie='googtrans=;'+ex+';path=/;domain=.'+h;if(l&&l!=='en'&&location.pathname.indexOf('/prescription-pad')!==0){document.cookie='googtrans=/en/'+l+';path=/';document.documentElement.classList.add('gt-translating')}}catch(e){}})();",
           }}
         />
         <script
