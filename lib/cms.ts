@@ -557,6 +557,8 @@ export interface Slot {
   /** e.g. "10:30 AM" */
   time: string;
   booked?: boolean;
+  /** true = astrologer ne poora din off kiya (Day Off); "Reopen Day" sirf inhi ko wapas kholta hai. */
+  dayOff?: boolean;
   /** Which consultation mode this slot is for. Defaults to "online" if unset. */
   type?: "online" | "offline";
 }
