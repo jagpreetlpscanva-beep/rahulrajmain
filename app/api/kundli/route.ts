@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { CITIES } from "@/lib/calculators";
 import { computeKundli, chartSvgDataUri, RASHIS, PLANET_COLORS, isPlanetRetrograde, ayanamsa } from "@/lib/vedic";
 import * as A from "astronomy-engine";
+import { computeSadeSati } from "@/lib/sadeSati";
 
 export const dynamic = "force-dynamic";
 
@@ -147,9 +148,16 @@ export async function POST(req: Request) {
       varshphal = computeVarshphalChart(k, { y, m, d, hh: hh || 0, mm: mm || 0 }, lat, lon, tzone, Number.isFinite(reqAge) && reqAge >= 1 && reqAge <= 120 ? reqAge : undefined);
     } catch { varshphal = null; }
 
+    // Sade Sati / Dhaiya timeline — must never break the main kundali
+    let sadeSati: ReturnType<typeof computeSadeSati> | null = null;
+    try {
+      const moon = k.planets.find((p) => p.name === "चंद्र");
+      if (moon) sadeSati = computeSadeSati(moon.rashi, Date.UTC(y, m - 1, d, hh || 0, mm || 0) - tzone * 3600000);
+    } catch { sadeSati = null; }
+
     return NextResponse.json({
       ok: true,
-      kundali: k,
+      kundali: sadeSati ? { ...k, sadeSati } : k,
       varshphal,
       chart: chartSvgDataUri(k, "D1", "#a01414"),
       d9: chartSvgDataUri(k, "D9", "#a01414"),     // Navamsa — UI only
