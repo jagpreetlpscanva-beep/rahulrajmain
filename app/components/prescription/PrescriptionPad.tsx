@@ -148,6 +148,19 @@ export function PrescriptionPad() {
   const manualDasha = useRef<Record<string, boolean>>({});
   const markDasha = (key: string) => { manualDasha.current[key] = true; };
 
+  // ── auto-advance: jab ek block bhar jaye to cursor agle block par ──
+  const nameRef = useRef<HTMLInputElement>(null);
+  const mobileRef = useRef<HTMLInputElement>(null);
+  const genderRef = useRef<HTMLSelectElement>(null);
+  const dobRef = useRef<HTMLInputElement>(null);
+  const tobRef = useRef<HTMLInputElement>(null);
+  const placeRef = useRef<HTMLInputElement>(null);
+  const goNext = (r: { current: (HTMLElement & { select?: () => void }) | null }) =>
+    setTimeout(() => { r.current?.focus(); if (r.current instanceof HTMLInputElement) r.current.select(); }, 0);
+  const enterNext = (r: { current: HTMLElement | null }) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") { e.preventDefault(); r.current?.focus(); }
+  };
+
   const [saving, setSaving] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
 
@@ -274,6 +287,7 @@ export function PrescriptionPad() {
     setDobText(masked);
     const iso = parseDMY(masked);
     setDob(iso); // "" while incomplete/invalid — avoids firing kundli generation on a half-typed date
+    if (iso && dobText.length < 10) goNext(tobRef); // date poori hote hi → जन्म समय
   };
 
   const remediesFor = useCallback(
@@ -657,14 +671,15 @@ export function PrescriptionPad() {
         <div className="min-w-0 flex-1 rounded-2xl border border-ink/10 bg-white p-5 shadow-sm sm:p-6">
           {/* client + auto */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div><label className={lbl}>ग्राहक का नाम</label><input className={inp} value={patientName} onChange={(e) => setPatientName(e.target.value)} /></div>
-            <div><label className={lbl}>मोबाइल नंबर <span className="font-normal text-ink/40">(वैकल्पिक)</span></label><input className={inp} value={mobile} onChange={(e) => setMobile(e.target.value)} /></div>
-            <div><label className={lbl}>लिंग</label><select className={inp} value={gender} onChange={(e) => setGender(e.target.value)}><option value="">—</option><option>पुरुष</option><option>स्त्री</option><option>अन्य</option></select></div>
-            <div><label className={lbl}>जन्म तिथि</label><input type="text" inputMode="numeric" placeholder="DD/MM/YYYY" maxLength={10} className={inp} value={dobText} onChange={(e) => onDobChange(e.target.value)} /></div>
-            <div><label className={lbl}>जन्म समय</label><input type="time" className={inp} value={tob} onChange={(e) => setTob(e.target.value)} /></div>
+            <div><label className={lbl}>ग्राहक का नाम</label><input ref={nameRef} className={inp} value={patientName} onChange={(e) => setPatientName(e.target.value)} onKeyDown={enterNext(mobileRef)} /></div>
+            <div><label className={lbl}>मोबाइल नंबर <span className="font-normal text-ink/40">(वैकल्पिक)</span></label><input ref={mobileRef} className={inp} value={mobile} inputMode="numeric" onKeyDown={enterNext(genderRef)} onChange={(e) => { const v = e.target.value; setMobile(v); if (v.replace(/\D/g, "").length === 10 && mobile.replace(/\D/g, "").length < 10) goNext(genderRef); }} /></div>
+            <div><label className={lbl}>लिंग</label><select ref={genderRef} className={inp} value={gender} onChange={(e) => { setGender(e.target.value); if (e.target.value) goNext(dobRef); }} onKeyDown={enterNext(dobRef)}><option value="">—</option><option>पुरुष</option><option>स्त्री</option><option>अन्य</option></select></div>
+            <div><label className={lbl}>जन्म तिथि</label><input ref={dobRef} type="text" inputMode="numeric" placeholder="DD/MM/YYYY" maxLength={10} className={inp} value={dobText} onChange={(e) => onDobChange(e.target.value)} onKeyDown={enterNext(tobRef)} /></div>
+            <div><label className={lbl}>जन्म समय</label><input ref={tobRef} type="time" className={inp} value={tob} onChange={(e) => { const v = e.target.value; if (v && !tob) goNext(placeRef); setTob(v); }} onKeyDown={enterNext(placeRef)} /></div>
             <div>
               <label className={lbl}>जन्म स्थान</label>
               <input
+                ref={placeRef}
                 list="rx-cities"
                 className={inp}
                 value={place}
@@ -767,6 +782,35 @@ export function PrescriptionPad() {
           )}
 
 
+
+          {/* Sade Sati / Dhaiya — poori kundali ka status */}
+          {(() => {
+            type SS = { moonSign: string; state: "sade" | "dhaiya" | "none"; headline: string; periods: { kind: string; label: string; start: string; end: string; status: "past" | "current" | "future"; phases: { label: string; sign: string; start: string; end: string }[] }[] };
+            const ss = (kundali as { sadeSati?: SS } | null)?.sadeSati;
+            if (!ss) return null;
+            const f = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+            const tone = ss.state === "sade" ? "border-red-300 bg-red-50 text-red-800" : ss.state === "dhaiya" ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-300 bg-emerald-50 text-emerald-800";
+            return (
+              <div className={`mt-4 rounded-xl border-2 px-3 py-2 ${tone}`}>
+                <p className="text-sm font-bold">🪐 शनि — {ss.headline} <span className="font-normal opacity-70">· चंद्र राशि: {ss.moonSign}</span></p>
+                <details className="rx-noprint mt-1">
+                  <summary className="cursor-pointer text-[11px] font-semibold underline decoration-dotted">पूरी कुण्डली की साढ़ेसाती / ढैया (भूत · वर्तमान · भविष्य)</summary>
+                  <div className="mt-1.5 space-y-1.5">
+                    {ss.periods.map((p, i) => (
+                      <div key={i} className={`rounded-lg border px-2.5 py-1.5 text-xs ${p.status === "current" ? "border-amber-400 bg-amber-100 font-semibold" : p.status === "past" ? "border-ink/10 bg-white text-ink/50" : "border-blue-200 bg-blue-50 text-blue-900"}`}>
+                        <b>{p.label}</b> — {f(p.start)} से {f(p.end)} <span className="opacity-70">({p.status === "current" ? "वर्तमान" : p.status === "past" ? "भूत" : "भविष्य"})</span>
+                        {p.phases.length > 0 && (
+                          <ul className="mt-0.5 list-disc pl-4 font-normal">
+                            {p.phases.map((ph, j) => <li key={j}>{ph.label} · {ph.sign}: {f(ph.start)} – {f(ph.end)}</li>)}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              </div>
+            );
+          })()}
 
           {/* Row 3: Dasha fields (editable) */}
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -1093,6 +1137,7 @@ export function PrescriptionPad() {
                 </div>
                 <div className="space-y-1 text-sm">
                   <p><b>महादशा —</b> {mahadasha}</p><p><b>अन्तर्दशा —</b> {antardasha}</p><p><b>प्र० दशा —</b> {pratyantar}</p><p><b>दोष —</b> {dosha}</p><p><b>योग —</b> {yog}</p>
+                  {(() => { const ss = (kundali as { sadeSati?: { headline: string } } | null)?.sadeSati; return ss ? <p><b>साढ़ेसाती —</b> {ss.headline}</p> : null; })()}
                 </div>
               </div>
               {/* Dasha tree in print — Mahadasha → Antardasha → Pratyantar */}
