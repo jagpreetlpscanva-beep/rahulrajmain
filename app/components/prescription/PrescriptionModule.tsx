@@ -653,6 +653,8 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
   const [gocharSel, setGocharSel] = useState<AspectPlanet | null>(null);
   const [activeCat, setActiveCat] = useState("");
   const [dashaOpen, setDashaOpen] = useState(false);
+  const [sadeOpen, setSadeOpen] = useState(false);
+  const [expandedSS, setExpandedSS] = useState<Record<string, boolean>>({});
 
   // close the Records drawer with Escape
   useEffect(() => {
@@ -969,31 +971,104 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                 ))}
               </div>
 
-              {/* Sade Sati / Dhaiya — poori kundali ka status */}
+              {/* ── Sade Sati / Dhaiya — dasha jaisa card ── */}
               {(() => {
                 type SS = { moonSign: string; state: "sade" | "dhaiya" | "none"; headline: string; periods: { kind: string; label: string; start: string; end: string; status: "past" | "current" | "future"; phases: { label: string; sign: string; start: string; end: string }[] }[] };
                 const ss = (kundali as { sadeSati?: SS } | null)?.sadeSati;
                 if (!ss) return null;
-                const f = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
-                const tone = ss.state === "sade" ? "border-red-300 bg-red-50 text-red-800" : ss.state === "dhaiya" ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-300 bg-emerald-50 text-emerald-800";
+                const fd = (d: string) => fmtDate(new Date(d + "T00:00:00"));
+                const now = Date.now();
+                const strip = ss.state === "sade" ? "from-[#6d1414] to-[#a01414]" : ss.state === "dhaiya" ? "from-[#8a5a14] to-[#c8902c]" : "from-[#1f6b4a] to-[#2e8b62]";
+                const stLabel = ss.state === "sade" ? "साढ़ेसाती चालू" : ss.state === "dhaiya" ? "ढैया चालू" : "अभी नहीं";
                 return (
-                  <div className={`mt-4 rounded-xl border-2 px-3 py-2 ${tone}`}>
-                    <p className="text-sm font-bold">🪐 शनि — {ss.headline} <span className="font-normal opacity-70">· चंद्र राशि: {ss.moonSign}</span></p>
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-[11px] font-semibold underline decoration-dotted">पूरी कुण्डली की साढ़ेसाती / ढैया (भूत · वर्तमान · भविष्य)</summary>
-                      <div className="mt-1.5 space-y-1.5">
-                        {ss.periods.map((p, i) => (
-                          <div key={i} className={`rounded-lg border px-2.5 py-1.5 text-xs ${p.status === "current" ? "border-amber-400 bg-amber-100 font-semibold" : p.status === "past" ? "border-ink/10 bg-white text-ink/50" : "border-blue-200 bg-blue-50 text-blue-900"}`}>
-                            <b>{p.label}</b> — {f(p.start)} से {f(p.end)} <span className="opacity-70">({p.status === "current" ? "वर्तमान" : p.status === "past" ? "भूत" : "भविष्य"})</span>
-                            {p.phases.length > 0 && (
-                              <ul className="mt-0.5 list-disc pl-4 font-normal">
-                                {p.phases.map((ph, j) => <li key={j}>{ph.label} · {ph.sign}: {f(ph.start)} – {f(ph.end)}</li>)}
-                              </ul>
-                            )}
-                          </div>
-                        ))}
+                  <div className="mt-4">
+                    <div className={`flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r ${strip} px-4 py-3 shadow-sm`}>
+                      <span className="text-2xl leading-none">🪐</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-base font-extrabold text-white">शनि · साढ़ेसाती / ढैया</p>
+                          <span className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold text-[#6d1414]">{stLabel}</span>
+                        </div>
+                        <p className="mt-0.5 text-[12px] leading-snug text-white/90">{ss.headline}</p>
                       </div>
-                    </details>
+                      <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-semibold text-white">चंद्र राशि: {ss.moonSign}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setSadeOpen((v) => !v)}
+                      aria-expanded={sadeOpen}
+                      className="mt-3 rounded-lg border border-[#8a2020]/40 px-3.5 py-2 text-sm font-bold text-[#8a2020] hover:bg-[#fdf3d6]"
+                    >{sadeOpen ? "▾" : "▸"} पूरी साढ़ेसाती / ढैया (भूत · वर्तमान · भविष्य)</button>
+
+                    {sadeOpen && (
+                      <div className="mt-3 overflow-hidden rounded-2xl border border-ink/10 bg-white shadow-sm">
+                        <div className="flex items-center justify-between bg-gradient-to-r from-[#6d1414] to-[#a01414] px-4 py-3">
+                          <p className="text-base font-bold text-white">शनि गोचर — साढ़ेसाती · ढैया</p>
+                          <div className="flex gap-2 text-[10px]">
+                            <span className="rounded-full bg-amber-400 px-2 py-0.5 font-bold text-white">वर्तमान</span>
+                            <span className="rounded-full bg-white/30 px-2 py-0.5 text-white">बीती</span>
+                            <span className="rounded-full bg-blue-400 px-2 py-0.5 font-bold text-white">आगामी</span>
+                          </div>
+                        </div>
+                        <div className="divide-y divide-ink/10">
+                          {ss.periods.map((p, i) => {
+                            const key = `${p.kind}-${p.start}`;
+                            const isCurr = p.status === "current";
+                            const isPast = p.status === "past";
+                            const isFut = p.status === "future";
+                            const open = !!expandedSS[key];
+                            const canOpen = p.phases.length > 0;
+                            const rowBg = isCurr ? "bg-amber-50" : isPast ? "bg-white" : "bg-blue-50/40";
+                            const dotColor = isCurr ? "bg-amber-500" : isPast ? "bg-ink/25" : "bg-blue-400";
+                            const titleCl = isCurr ? "text-amber-800 font-extrabold" : isPast ? "text-ink/45 font-semibold" : "text-blue-700 font-bold";
+                            return (
+                              <div key={i} className={rowBg}>
+                                <button
+                                  type="button"
+                                  aria-expanded={open}
+                                  disabled={!canOpen}
+                                  className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-ink/5"
+                                  onClick={() => canOpen && setExpandedSS((m) => ({ ...m, [key]: !m[key] }))}
+                                >
+                                  <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`} />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className={`text-sm ${titleCl}`}>{p.label}</span>
+                                      {isCurr && <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-bold text-white">● अभी</span>}
+                                      {isFut && <span className="rounded-full bg-blue-400/20 px-2 py-0.5 text-[9px] font-semibold text-blue-600">आगामी</span>}
+                                    </div>
+                                    <p className="mt-0.5 text-[11px] text-ink/45">{fd(p.start)} → {fd(p.end)}</p>
+                                  </div>
+                                  {canOpen && <span className={`shrink-0 text-[13px] transition-transform ${open ? "rotate-90" : ""} text-ink/40`}>▶</span>}
+                                </button>
+
+                                {open && canOpen && (
+                                  <div className="border-t border-ink/10 bg-white/60 pb-1">
+                                    {p.phases.map((ph, j) => {
+                                      const phCurr = isCurr && now >= Date.parse(ph.start) && now <= Date.parse(ph.end) + 86400000;
+                                      return (
+                                        <div key={j} className={`mx-3 my-1 flex items-center gap-2 rounded-lg border px-3 py-2 ${phCurr ? "border-amber-300 bg-amber-50" : "border-ink/10 bg-white"}`}>
+                                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${phCurr ? "bg-amber-500" : "bg-ink/20"}`} />
+                                          <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-1">
+                                              <span className={`text-[12px] font-semibold ${phCurr ? "text-amber-800" : "text-ink/65"}`}>{ph.label}</span>
+                                              <span className="rounded bg-[#8a2020]/10 px-1.5 py-px text-[9px] font-semibold text-[#8a2020]">{ph.sign}</span>
+                                              {phCurr && <span className="rounded bg-amber-500 px-1.5 py-px text-[9px] font-bold text-white">चालू</span>}
+                                            </div>
+                                            <p className="text-[10px] text-ink/40">{fd(ph.start)} → {fd(ph.end)}</p>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })()}
