@@ -1,472 +1,697 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useCollection, DEFAULT_SLOTS, newId, type Slot } from "@/lib/adminStore";
+import { useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import { Navbar } from "../../../components/Navbar";
+import { Footer } from "../../../components/sections/Footer";
+import { ScrollToTop } from "../../../components/ui/ScrollToTop";
+import type { Slot, Addon, Coupon } from "@/lib/adminStore";
+import { applyCoupon, type CouponResult } from "@/lib/coupons";
+
+const COLL: Record<string, string> = {
+  consultation: "consultations",
+  report: "reports",
+  course: "courses",
+  pooja: "poojas",
+};
+
+interface Item {
+  id: string;
+  title: string;
+  price?: string;
+  description?: string;
+  duration?: string;
+  mode?: string;
+}
+
+const FALLBACK: Record<string, Item> = {
+  consultation: { id: "quick", title: "Personal Consultation", price: "₹999", duration: "30 mins", mode: "Video / Call" },
+  report: { id: "quick", title: "Astrology Report", price: "₹999" },
+  course: { id: "quick", title: "Course", price: "₹999" },
+  pooja: { id: "quick", title: "Online Puja", price: "₹999" },
+};
+
+function parsePrice(p?: string): number {
+  if (!p) return 0;
+  const n = Number(String(p).replace(/[^\d.]/g, ""));
+  return isNaN(n) ? 0 : n;
+}
+
+function fmtINR(n: number) {
+  return `₹${n.toLocaleString("en-IN")}`;
+}
 
 function fmtDate(d: string) {
   try {
-    return new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+    return new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
   } catch {
     return d;
   }
 }
 
-// Working hours: 11:00 AM - 2:00 PM and 6:00 PM - 8:00 PM.
-// Each slot is 15 minutes + a 5-minute break → slots start every 20 minutes.
-function buildDayTimes(): string[] {
-  const ranges: [number, number][] = [
-    [11 * 60, 14 * 60], // 11:00 AM - 2:00 PM
-    [18 * 60, 20 * 60], // 6:00 PM - 8:00 PM
-  ];
-  const times: string[] = [];
-  for (const [start, end] of ranges) {
-    for (let mins = start; mins + 15 <= end; mins += 20) {
-      const h24 = Math.floor(mins / 60);
-      const m = mins % 60;
-      const suffix = h24 >= 12 ? "PM" : "AM";
-      const h12 = h24 % 12 || 12;
-      times.push(`${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${suffix}`);
-    }
+function fmtFull(d: string) {
+  try {
+    return new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  } catch {
+    return d;
   }
-  return times;
 }
 
-const DAY_TIMES = buildDayTimes();
-
-function to12h(t: string) {
-  // Accepts "HH:MM" (24h, from <input type="time">) and converts to "hh:mm AM/PM"
-  const m = /^(\d{2}):(\d{2})$/.exec(t.trim());
-  if (!m) return t.trim();
-  let h = parseInt(m[1], 10);
-  const min = m[2];
-  const suffix = h >= 12 ? "PM" : "AM";
-  h = h % 12 || 12;
-  return `${String(h).padStart(2, "0")}:${min} ${suffix}`;
+/** Local YYYY-MM-DD (not UTC, so IST early-morning doesn't shift to "yesterday"). */
+function localYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-type TypeFilter = "all" | "online" | "offline";
+/** Parse a "hh:mm AM/PM" slot time to minutes since midnight (null if bad format). */
+function slotMinutes(t: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec((t || "").trim());
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (/PM/i.test(m[3])) h += 12;
+  return h * 60 + Number(m[2]);
+}
+/** Consultations start at 11:00 AM — anything earlier is hidden. */
+const DAY_START_MIN = 11 * 60;
 
-export function SlotsManager() {
-  const { items, save, reset } = useCollection<Slot>("slots", DEFAULT_SLOTS);
-  const [slotType, setSlotType] = useState<"online" | "offline">("online");
-  const [date, setDate] = useState("");
-  const [time, setTime] = useState("");
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [dateFilter, setDateFilter] = useState<string>("all");
-  const [feedback, setFeedback] = useState<string>("");
-  const [genDays, setGenDays] = useState(60);
-  const [genOnline, setGenOnline] = useState(true);
-  const [genOffline, setGenOffline] = useState(true);
+/** Next 14 days from today, excluding Sundays — date picker for consultation slots. */
+function buildAvailableDates(): string[] {
+  const dates: string[] = [];
+  const cur = new Date();
+  cur.setHours(0, 0, 0, 0);
+  while (dates.length < 14) {
+    if (cur.getDay() !== 0) dates.push(localYmd(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
 
-  const norm = (s: Slot): "online" | "offline" => s.type ?? "online";
+export default function BookingPage() {
+  const params = useParams<{ type: string; id: string }>();
+  const type = params.type;
+  const id = params.id;
+  const needsSlot = type === "consultation";
 
-  // today in local (IST) YYYY-MM-DD — past dates are expired, hide them from the list
-  const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [item, setItem] = useState<Item | null>(null);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [addons, setAddons] = useState<Addon[]>([]);
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  // add-ons are upsells for purchasable products, not live consultations
+  const showAddons = type !== "consultation";
 
-  // make sure whatever we just added is actually visible (don't leave the user
-  // filtered to the other type / another date, which hides new slots)
-  const revealAdded = (d: string) => {
-    setTypeFilter(slotType);
-    setDateFilter(d);
+  const [slot, setSlot] = useState<Slot | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [paid, setPaid] = useState(false);
+  const [form, setForm] = useState({ name: "", phone: "", email: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+
+  // Whether this is the offline (in-person) or online consultation, derived from the item id.
+  // Used to filter slots by type and to offer "cash on the day" only for offline bookings.
+  const consultationType: "online" | "offline" = id === "offline-consultation" ? "offline" : "online";
+  const showPaymentChoice = type === "consultation" && consultationType === "offline";
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "online" | null>(showPaymentChoice ? null : "online");
+
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [couponCode, setCouponCode] = useState("");
+  const [couponRes, setCouponRes] = useState<CouponResult | null>(null);
+
+  useEffect(() => {
+    const coll = COLL[type] || "consultations";
+    fetch(`/api/content/${coll}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data: Item[]) => {
+        const found = Array.isArray(data) ? data.find((x) => x.id === id) : null;
+        setItem(found || FALLBACK[type] || FALLBACK.consultation);
+      })
+      .catch(() => setItem(FALLBACK[type] || FALLBACK.consultation))
+      .finally(() => setLoaded(true));
+    if (needsSlot) {
+      fetch(`/api/content/slots`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((s: Slot[]) => setSlots(Array.isArray(s) ? s : []))
+        .catch(() => {});
+    }
+    if (type !== "consultation") {
+      fetch(`/api/content/addons`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((a: Addon[]) => setAddons(Array.isArray(a) ? a : []))
+        .catch(() => {});
+    }
+    fetch(`/api/content/coupons`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((c: Coupon[]) => setCoupons(Array.isArray(c) ? c : []))
+      .catch(() => {});
+  }, [type, id, needsSlot]);
+
+  const chosenAddons = useMemo(
+    () => addons.filter((a) => selectedAddons.includes(a.id)),
+    [addons, selectedAddons]
+  );
+  const total = useMemo(
+    () => parsePrice(item?.price) + chosenAddons.reduce((sum, a) => sum + (a.price || 0), 0),
+    [item, chosenAddons]
+  );
+  const toggleAddon = (aid: string) =>
+    setSelectedAddons((prev) => (prev.includes(aid) ? prev.filter((x) => x !== aid) : [...prev, aid]));
+
+  // base order amount (with add-ons) before any coupon
+  const baseTotal = showAddons ? total : parsePrice(item?.price);
+  const discount = couponRes?.ok ? couponRes.discount : 0;
+  const finalTotal = Math.max(0, baseTotal - discount);
+
+  const applyCode = () => setCouponRes(applyCoupon(coupons, couponCode, baseTotal));
+  const clearCoupon = () => { setCouponRes(null); setCouponCode(""); };
+
+  // build the step list
+  const steps = needsSlot ? (["Slot", "Details", "Payment"] as const) : (["Details", "Payment"] as const);
+  const [stepIdx, setStepIdx] = useState(0);
+  const step = steps[stepIdx];
+
+  // Only slots matching this consultation's mode (online/offline) are eligible.
+  // Untyped legacy slots default to "online" (matches the admin's own behaviour).
+  const slotsForType = useMemo(
+    () =>
+      slots.filter(
+        (s) =>
+          (s.type ?? "online") === consultationType &&
+          (slotMinutes(s.time) ?? DAY_START_MIN) >= DAY_START_MIN
+      ),
+    [slots, consultationType]
+  );
+  const availableDates = useMemo(() => buildAvailableDates(), []);
+  const timesForSelectedDate = useMemo(
+    () => slotsForType.filter((s) => s.date === selectedDate),
+    [slotsForType, selectedDate]
+  );
+
+  const confirm = async (paymentId?: string) => {
+    if (!form.name.trim() || !form.phone.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const paidOnline = paymentMethod !== "cash" && !!paymentId;
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType: type,
+          itemId: item?.id || id,
+          itemTitle: item?.title || "",
+          amount: fmtINR(finalTotal),
+          addons: chosenAddons.map((a) => a.title),
+          coupon: couponRes?.ok ? `${couponRes.coupon?.title} (−${fmtINR(discount)})` : "",
+          slotId: slot?.id,
+          slotDate: slot?.date,
+          slotTime: slot?.time,
+          name: form.name,
+          phone: form.phone,
+          email: form.email,
+          paid: paymentMethod === "cash" ? "false" : paidOnline ? "true" : "false",
+          paymentMethod: paymentMethod || "online",
+          paymentId: paymentId || "",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) setDone(true);
+      else setError(data.error || "Could not complete booking");
+    } catch {
+      setError("Network error — please try again");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const add = () => {
-    if (!date) { setFeedback("Please choose a date first."); return; }
-    if (!time.trim()) { setFeedback("Please choose a time first."); return; }
-    const t = to12h(time);
-    if (items.some((s) => s.date === date && s.time === t && norm(s) === slotType)) {
-      setFeedback(`That ${slotType} slot (${t}) already exists for this date.`);
+  // ---- Razorpay online payment ----
+  const loadRazorpay = () =>
+    new Promise<boolean>((resolve) => {
+      if (typeof window === "undefined") return resolve(false);
+      if ((window as unknown as { Razorpay?: unknown }).Razorpay) return resolve(true);
+      const s = document.createElement("script");
+      s.src = "https://checkout.razorpay.com/v1/checkout.js";
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      document.body.appendChild(s);
+    });
+
+  const payAndConfirm = async () => {
+    if (!form.name.trim() || !form.phone.trim()) {
+      setError("Please add your name and phone first.");
       return;
     }
-    save([...items, { id: newId("slot"), date, time: t, type: slotType }]);
-    setTime("");
-    revealAdded(date);
-    setFeedback(`✓ Added 1 ${slotType} slot (${t}) for ${date}.`);
-  };
-
-  const addFullDay = () => {
-    if (!date) { setFeedback("Please choose a date first."); return; }
-    // only skip times that already exist for this date AND the SAME type — so an
-    // offline full-day still fills in even when online slots exist on that date
-    const existingTimes = new Set(
-      items.filter((s) => s.date === date && norm(s) === slotType).map((s) => s.time)
-    );
-    const additions: Slot[] = DAY_TIMES.filter((t) => !existingTimes.has(t)).map((t) => ({
-      id: newId("slot"),
-      date,
-      time: t,
-      type: slotType,
-    }));
-    if (additions.length) {
-      save([...items, ...additions]);
-      revealAdded(date);
-      setFeedback(`✓ Added ${additions.length} ${slotType} slots for ${date}.`);
-    } else {
-      setFeedback(`All ${slotType} slots for ${date} already exist.`);
+    // cash-on-day (offline consultations) — no online payment
+    if (paymentMethod === "cash") {
+      setPaid(false);
+      confirm();
+      return;
     }
-  };
 
-  // Bulk-generate slots for the next `genDays` days, for the chosen type(s),
-  // using the working-hours grid. Skips any slot (date+time+type) that already
-  // exists, so it never duplicates and safely tops up an existing schedule.
-  const generateBulk = (daysArg?: number) => {
-    const types: ("online" | "offline")[] = [];
-    if (genOnline) types.push("online");
-    if (genOffline) types.push("offline");
-    if (!types.length) { setFeedback("Choose Online and/or Offline first."); return; }
-    const days = Math.max(1, Math.min(120, Math.floor(daysArg ?? genDays) || 0));
-    const pad2 = (n: number) => String(n).padStart(2, "0");
-    const existing = new Set(items.map((s) => `${s.date}|${s.time}|${norm(s)}`));
-    const start = new Date(`${todayStr}T00:00:00`);
-    const additions: Slot[] = [];
-    for (let i = 0; i < days; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      const ds = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-      for (const t of DAY_TIMES) {
-        for (const ty of types) {
-          const key = `${ds}|${t}|${ty}`;
-          if (!existing.has(key)) {
-            existing.add(key);
-            additions.push({ id: newId("slot"), date: ds, time: t, type: ty });
-          }
-        }
+    setBusy(true);
+    setError("");
+    try {
+      const orderRes = await fetch("/api/razorpay/order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: finalTotal, name: form.name, phone: form.phone, item: item?.title }),
+      });
+      const order = await orderRes.json();
+
+      // if payments aren't configured yet, still capture the booking (unpaid)
+      if (!orderRes.ok || !order.ok) {
+        setPaid(false);
+        await confirm();
+        return;
       }
-    }
-    if (additions.length) {
-      save([...items, ...additions]);
-      setTypeFilter("all");
-      setDateFilter("all");
-      setFeedback(`✓ Generated ${additions.length} slots for the next ${days} days (${types.join(" + ")}).`);
-    } else {
-      setFeedback("All those slots already exist — nothing to add.");
+
+      const ok = await loadRazorpay();
+      if (!ok) {
+        setError("Couldn't load the payment window. Please try again.");
+        setBusy(false);
+        return;
+      }
+
+      const RZP = (window as unknown as { Razorpay: new (o: Record<string, unknown>) => { open: () => void } }).Razorpay;
+      const rzp = new RZP({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        order_id: order.orderId,
+        name: "Dr. Rahul Raj — Vedic Astrologer",
+        description: item?.title || "Consultation",
+        image: "/brand/logo.png",
+        prefill: { name: form.name, contact: form.phone, email: form.email },
+        theme: { color: "#C08A2E" },
+        handler: async (resp: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+          const v = await fetch("/api/razorpay/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(resp),
+          });
+          const vr = await v.json();
+          if (vr.ok) {
+            setPaid(true);
+            await confirm(resp.razorpay_payment_id);
+          } else {
+            setError("Payment could not be verified. If money was deducted, contact us on WhatsApp.");
+            setBusy(false);
+          }
+        },
+        modal: { ondismiss: () => setBusy(false) },
+      });
+      rzp.open();
+    } catch {
+      setError("Could not start payment. Please try again.");
+      setBusy(false);
     }
   };
-
-  const remove = (id: string) => save(items.filter((s) => s.id !== id));
-  const toggleBooked = (id: string) =>
-    save(items.map((s) => (s.id === id ? { ...s, booked: !s.booked, dayOff: undefined } : s)));
-
-  // ── Full Day Off: us date ke saare slots (online + offline) ek click me band ──
-  // Already booked slots ko haath nahi lagate; slots na ho to band slots bana dete hain
-  // taaki "Generate" dobara us din ko khol na de.
-  const markDayOff = (d: string) => {
-    if (!d) { setFeedback("Please choose a date first."); return; }
-    const have = new Set(items.filter((s) => s.date === d).map((s) => `${s.time}|${norm(s)}`));
-    const created: Slot[] = [];
-    for (const t of DAY_TIMES) for (const ty of ["online", "offline"] as const) {
-      if (!have.has(`${t}|${ty}`)) created.push({ id: newId("slot"), date: d, time: t, type: ty, booked: true, dayOff: true });
-    }
-    const updated = items.map((s) => (s.date === d && !s.booked ? { ...s, booked: true, dayOff: true } : s));
-    save([...updated, ...created]);
-    setDateFilter(d);
-    setFeedback(`✓ ${fmtDate(d)} — poora din OFF kar diya. Customers ko is din koi slot nahi dikhega.`);
-  };
-  const reopenDay = (d: string) => {
-    save(items.map((s) => (s.date === d && s.dayOff ? { ...s, booked: false, dayOff: undefined } : s)));
-    setFeedback(`✓ ${fmtDate(d)} — din wapas khol diya.`);
-  };
-
-  const sorted = useMemo(
-    () => [...items].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)),
-    [items]
-  );
-
-  const totalSlots = items.length;
-  const onlineSlots = items.filter((s) => norm(s) === "online").length;
-  const offlineSlots = items.filter((s) => norm(s) === "offline").length;
-
-  const allDates = useMemo(
-    () => Array.from(new Set(items.filter((s) => s.date >= todayStr).map((s) => s.date))).sort(),
-    [items, todayStr]
-  );
-
-  const filtered = sorted.filter((s) => {
-    if (s.date < todayStr) return false; // hide expired (past) dates
-    if (typeFilter !== "all" && norm(s) !== typeFilter) return false;
-    if (dateFilter !== "all" && s.date !== dateFilter) return false;
-    return true;
-  });
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, Slot[]>();
-    for (const s of filtered) {
-      const arr = map.get(s.date) ?? [];
-      arr.push(s);
-      map.set(s.date, arr);
-    }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filtered]);
 
   const inputCls =
-    "rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20";
-
-  const pillCls = (active: boolean) =>
-    `rounded-full px-4 py-1.5 text-sm font-semibold transition ${
-      active
-        ? "bg-gold-gradient text-night shadow-gold-btn"
-        : "border border-ink/15 bg-white text-ink/70 hover:bg-ink/5"
-    }`;
+    "w-full rounded-xl border border-ink/15 bg-[#fbf7ee] px-4 py-3 text-sm text-ink outline-none focus:border-gold-500 focus:ring-2 focus:ring-gold-500/20";
 
   return (
-    <div>
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="font-serif text-2xl font-bold text-ink">
-          Consultation Slots <span className="text-ink/40">({totalSlots})</span>
-        </h2>
-        <button
-          type="button"
-          onClick={() => confirm("Reset slots to the demo set?") && reset()}
-          className="rounded-lg border border-ink/15 px-3 py-2 text-sm text-ink/70 hover:bg-ink/5"
-        >
-          Reset demo
-        </button>
-      </div>
+    <>
+      <Navbar />
+      <main className="paper-bg min-h-screen px-5 pb-20 pt-32 lg:pt-40">
+        <div className="mx-auto max-w-2xl">
+          <a href={`/${type === "consultation" ? "consultation" : COLL[type] || ""}`} className="text-sm text-ink/55 hover:text-gold-700">
+            ← Back
+          </a>
 
-      {/* stat cards */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex items-center gap-3 rounded-2xl border border-ink/10 bg-white p-4 shadow-card">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-ink/5 text-lg">📅</span>
-          <div>
-            <p className="text-2xl font-bold text-ink">{totalSlots}</p>
-            <p className="text-xs font-medium text-ink/50">Total Slots</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 shadow-card">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-100 text-lg">🌐</span>
-          <div>
-            <p className="text-2xl font-bold text-sky-700">{onlineSlots}</p>
-            <p className="text-xs font-medium text-sky-700/70">Online Slots</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50/60 p-4 shadow-card">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-100 text-lg">📍</span>
-          <div>
-            <p className="text-2xl font-bold text-rose-700">{offlineSlots}</p>
-            <p className="text-xs font-medium text-rose-700/70">Offline Slots</p>
-          </div>
-        </div>
-      </div>
+          {!loaded ? (
+            <p className="mt-10 text-center text-ink/50">Loading…</p>
+          ) : done ? (
+            <Confirmation item={item!} slot={slot} name={form.name} type={type} consultationType={consultationType} />
+          ) : (
+            <div className="mt-4 rounded-3xl border border-gold-500/25 bg-white p-6 shadow-card sm:p-8">
+              {/* header */}
+              <p className="eyebrow text-gold-600">Booking</p>
+              <h1 className="mt-1 font-serif text-2xl font-bold text-ink sm:text-3xl">{item?.title}</h1>
+              {item?.price && (
+                <p className="mt-1 font-serif text-xl font-bold text-gold-700">{item.price}</p>
+              )}
 
-      {/* add slot */}
-      <div className="mb-6 rounded-2xl border border-gold-500/25 bg-white p-5 shadow-card">
-        <h3 className="font-serif text-lg font-bold text-ink">Time Slot Management</h3>
-        <p className="mb-4 text-sm text-ink/50">Add and manage your available consultation slots</p>
+              {/* stepper */}
+              <div className="mt-6 flex items-center gap-2">
+                {steps.map((s, i) => (
+                  <div key={s} className="flex flex-1 items-center gap-2">
+                    <span
+                      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                        i <= stepIdx ? "bg-gold-gradient text-night" : "bg-ink/10 text-ink/40"
+                      }`}
+                    >
+                      {i + 1}
+                    </span>
+                    <span className={`text-xs font-semibold ${i <= stepIdx ? "text-ink" : "text-ink/40"}`}>{s}</span>
+                    {i < steps.length - 1 && <span className="h-px flex-1 bg-ink/10" />}
+                  </div>
+                ))}
+              </div>
 
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/60">Slot Type</p>
-        <div className="mb-4 flex gap-2">
-          <button
-            type="button"
-            onClick={() => setSlotType("online")}
-            className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
-              slotType === "online"
-                ? "border-sky-400 bg-sky-50 text-sky-700"
-                : "border-ink/15 bg-white text-ink/60 hover:bg-ink/5"
-            }`}
-          >
-            🌐 Online
-          </button>
-          <button
-            type="button"
-            onClick={() => setSlotType("offline")}
-            className={`flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition ${
-              slotType === "offline"
-                ? "border-rose-400 bg-rose-50 text-rose-700"
-                : "border-ink/15 bg-white text-ink/60 hover:bg-ink/5"
-            }`}
-          >
-            📍 Offline
-          </button>
-        </div>
+              <div className="mt-7">
+                {/* ---- slot ---- */}
+                {step === "Slot" && (
+                  <div>
+                    {slotsForType.length === 0 ? (
+                      <>
+                        <h2 className="font-serif text-lg font-bold text-ink">Choose a slot</h2>
+                        <p className="mt-3 text-sm text-ink/60">
+                          No open slots right now — continue and we&rsquo;ll call you to schedule.
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <h2 className="font-serif text-lg font-bold text-ink">Choose a Date</h2>
+                        <p className="mt-0.5 text-xs text-ink/50">Sundays excluded. Showing next 14 available days.</p>
+                        <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5">
+                          {availableDates.map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => {
+                                setSelectedDate(d);
+                                setSlot(null);
+                              }}
+                              className={`flex flex-col items-center rounded-xl border px-2 py-2.5 text-xs font-semibold transition-colors ${
+                                selectedDate === d
+                                  ? "border-gold-600 bg-gold-gradient text-night shadow-gold-btn"
+                                  : "border-ink/15 text-ink/70 hover:border-gold-500"
+                              }`}
+                            >
+                              <span className="text-[10px] uppercase tracking-wide opacity-70">
+                                {new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short" })}
+                              </span>
+                              <span className="text-base font-bold leading-tight">{new Date(`${d}T00:00:00`).getDate()}</span>
+                              <span className="text-[10px] opacity-70">
+                                {new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { month: "short" })}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
 
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink/60">Date</label>
-            <input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink/60">Time</label>
-            <input type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} />
-          </div>
-          <button
-            type="button"
-            onClick={add}
-            className="rounded-lg bg-gold-gradient px-5 py-2 text-sm font-semibold text-night shadow-gold-btn"
-          >
-            + Add Slot
-          </button>
-          <button
-            type="button"
-            onClick={addFullDay}
-            className="rounded-lg border border-ink/15 bg-white px-5 py-2 text-sm font-semibold text-ink/70 hover:bg-ink/5"
-          >
-            Add Full Day
-          </button>
-          <button
-            type="button"
-            onClick={() => confirm(`${date ? fmtDate(date) : "Is date"} ka poora din OFF karna hai?`) && markDayOff(date)}
-            className="rounded-lg border border-rose-300 bg-rose-50 px-5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100"
-          >
-            🚫 Full Day Off
-          </button>
+                        {selectedDate && (
+                          <div className="mt-6">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-xs font-semibold uppercase tracking-wide text-ink/55">
+                                Available times for {fmtFull(selectedDate)}
+                              </p>
+                              <div className="flex shrink-0 items-center gap-3 text-[11px] text-ink/50">
+                                <span className="flex items-center gap-1.5">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Open
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Booked
+                                </span>
+                              </div>
+                            </div>
+                            {timesForSelectedDate.length === 0 ? (
+                              <p className="mt-3 text-sm text-ink/60">No slots available for this date — try another date.</p>
+                            ) : (
+                              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                                {timesForSelectedDate.map((s) => {
+                                  const isSelected = slot?.id === s.id;
+                                  return (
+                                    <button
+                                      key={s.id}
+                                      type="button"
+                                      disabled={s.booked}
+                                      onClick={() => !s.booked && setSlot(s)}
+                                      className={`flex flex-col items-center gap-0.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                                        s.booked
+                                          ? "cursor-not-allowed border-rose-200 bg-rose-50 text-rose-400"
+                                          : isSelected
+                                          ? "border-gold-600 bg-gold-gradient text-night shadow-gold-btn"
+                                          : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-emerald-500 hover:bg-emerald-100"
+                                      }`}
+                                    >
+                                      <span>{s.time}</span>
+                                      {s.booked && <span className="text-[10px] font-medium normal-case">{s.dayOff ? "(Not available)" : "(Booked)"}</span>}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setStepIdx(1)}
+                      disabled={slotsForType.length > 0 && !slot}
+                      className="mt-6 w-full rounded-lg bg-gold-gradient px-6 py-3 text-sm font-semibold uppercase tracking-wider text-night shadow-gold-btn disabled:opacity-50"
+                    >
+                      Continue
+                    </button>
+                  </div>
+                )}
+
+                {/* ---- payment ---- */}
+                {step === "Payment" && (
+                  <div className="text-center">
+                    <h2 className="font-serif text-lg font-bold text-ink">Payment</h2>
+                    {slot && (
+                      <p className="mt-2 text-sm text-ink/65">
+                        Slot: <strong>{fmtDate(slot.date)}, {slot.time}</strong>
+                      </p>
+                    )}
+
+                    {/* add-on upsells (admin-editable) */}
+                    {showAddons && addons.length > 0 && (
+                      <div className="mt-5 text-left">
+                        <p className="text-center text-xs font-semibold uppercase tracking-wider text-gold-700">
+                          Enhance your order
+                        </p>
+                        <div className="mt-3 space-y-2.5">
+                          {addons.map((a) => {
+                            const on = selectedAddons.includes(a.id);
+                            return (
+                              <button
+                                key={a.id}
+                                type="button"
+                                onClick={() => toggleAddon(a.id)}
+                                className={`flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                                  on ? "border-gold-600 bg-gold-50/70" : "border-ink/12 hover:border-gold-500/60"
+                                }`}
+                              >
+                                <span
+                                  className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border ${
+                                    on ? "border-gold-600 bg-gold-gradient text-night" : "border-ink/25"
+                                  }`}
+                                >
+                                  {on && (
+                                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M5 13l4 4L19 7" />
+                                    </svg>
+                                  )}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-ink">{a.title}</span>
+                                    <span className="shrink-0 font-serif font-bold text-gold-700">+{fmtINR(a.price)}</span>
+                                  </span>
+                                  {a.description && <span className="mt-0.5 block text-xs text-ink/55">{a.description}</span>}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* offline consultations: choose cash-on-the-day vs pay online now */}
+                    {showPaymentChoice && (
+                      <div className="mt-5 text-left">
+                        <p className="text-center text-xs font-semibold uppercase tracking-wider text-gold-700">
+                          How would you like to pay?
+                        </p>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setPaymentMethod("cash")}
+                            className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-4 text-sm font-semibold transition-colors ${
+                              paymentMethod === "cash"
+                                ? "border-gold-600 bg-gold-50 text-gold-800 shadow-sm"
+                                : "border-ink/15 bg-white text-ink/70 hover:border-gold-400"
+                            }`}
+                          >
+                            <span className="text-2xl">💵</span>
+                            Cash on Consultation Day
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentMethod("online")}
+                            className={`flex flex-col items-center gap-1.5 rounded-xl border-2 p-4 text-sm font-semibold transition-colors ${
+                              paymentMethod === "online"
+                                ? "border-gold-600 bg-gold-50 text-gold-800 shadow-sm"
+                                : "border-ink/15 bg-white text-ink/70 hover:border-gold-400"
+                            }`}
+                          >
+                            <span className="text-2xl">💳</span>
+                            Pay Online Now
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* coupon */}
+                    <div className="mx-auto mt-5 max-w-xs text-left">
+                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink/55">Have a coupon?</label>
+                      {couponRes?.ok ? (
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2.5 text-sm">
+                          <span className="font-semibold text-emerald-700">
+                            {couponRes.coupon?.title} applied · −{fmtINR(discount)}
+                          </span>
+                          <button type="button" onClick={clearCoupon} className="text-xs font-medium text-emerald-700 underline">remove</button>
+                        </div>
+                      ) : (
+                        <div className="flex gap-2">
+                          <input
+                            className={`${inputCls} uppercase`}
+                            placeholder="Enter code"
+                            value={couponCode}
+                            onChange={(e) => setCouponCode(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCode(); } }}
+                          />
+                          <button type="button" onClick={applyCode} className="shrink-0 rounded-lg border border-gold-500/40 bg-gold-50 px-4 text-sm font-semibold text-gold-700 hover:bg-gold-100">
+                            Apply
+                          </button>
+                        </div>
+                      )}
+                      {couponRes && !couponRes.ok && (
+                        <p className="mt-1.5 text-xs font-medium text-rose-600">{couponRes.message}</p>
+                      )}
+                    </div>
+
+                    <div className="mx-auto mt-5 max-w-xs rounded-2xl border border-gold-500/25 bg-gold-50/60 p-5">
+                      <p className="text-sm text-ink/60">
+                        {paymentMethod === "cash" ? "Amount due on consultation day" : "Amount payable"}
+                      </p>
+                      {discount > 0 && (
+                        <p className="text-sm text-ink/40 line-through">{fmtINR(baseTotal)}</p>
+                      )}
+                      <p className="font-serif text-4xl font-bold text-gold-700">{fmtINR(finalTotal)}</p>
+                      {discount > 0 ? (
+                        <p className="mt-1 text-xs font-semibold text-emerald-600">You saved {fmtINR(discount)}!</p>
+                      ) : showAddons && chosenAddons.length > 0 ? (
+                        <p className="mt-1 text-xs text-ink/50">
+                          {item?.price || "—"} base + {chosenAddons.length} add-on{chosenAddons.length > 1 ? "s" : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={payAndConfirm}
+                      disabled={busy || (showPaymentChoice && !paymentMethod)}
+                      className="mt-6 w-full rounded-lg bg-gold-gradient px-6 py-3.5 text-sm font-semibold uppercase tracking-wider text-night shadow-gold-btn disabled:opacity-60"
+                    >
+                      {busy
+                        ? "Processing…"
+                        : paymentMethod === "cash"
+                        ? "Confirm Booking — Pay Cash on the Day"
+                        : `Pay ${fmtINR(finalTotal)} & Confirm Booking`}
+                    </button>
+                    {error && <p className="mt-3 text-sm font-medium text-rose-600">{error}</p>}
+                    {paymentMethod !== "cash" && (
+                      <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink/40">
+                        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                        Secure payment by Razorpay · UPI, cards, net-banking
+                      </p>
+                    )}
+                    <button type="button" onClick={() => setStepIdx(needsSlot ? 1 : 0)} className="mt-2 text-xs text-ink/50 underline">
+                      ← back
+                    </button>
+                  </div>
+                )}
+
+                {/* ---- details ---- */}
+                {step === "Details" && (
+                  <div>
+                    <h2 className="font-serif text-lg font-bold text-ink">Your details</h2>
+                    <p className="mt-1 text-sm text-ink/55">We&rsquo;ll confirm your booking on this number.</p>
+                    <div className="mt-4 space-y-3">
+                      <input className={inputCls} placeholder="Full name *" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+                      <input className={inputCls} placeholder="Phone number *" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
+                      <input className={inputCls} placeholder="Email (optional)" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { if (form.name.trim() && form.phone.trim()) setStepIdx(needsSlot ? 2 : 1); }}
+                      disabled={!form.name.trim() || !form.phone.trim()}
+                      className="mt-5 w-full rounded-lg bg-gold-gradient px-6 py-3.5 text-sm font-semibold uppercase tracking-wider text-night shadow-gold-btn disabled:opacity-50"
+                    >
+                      Continue to Payment
+                    </button>
+                    {needsSlot && (
+                      <button type="button" onClick={() => setStepIdx(0)} className="mt-2 block w-full text-center text-xs text-ink/50 underline">
+                        ← change slot
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
-        {feedback && (
-          <p className={`mt-3 text-sm font-medium ${feedback.startsWith("✓") ? "text-emerald-600" : "text-rose-600"}`}>
-            {feedback}
+      </main>
+      <Footer />
+      <ScrollToTop />
+    </>
+  );
+}
+
+function Confirmation({
+  item, slot, name, type, consultationType,
+}: { item: Item; slot: Slot | null; name: string; type: string; consultationType: "online" | "offline" }) {
+  const isOnline = type !== "consultation" || consultationType === "online";
+  return (
+    <div className="mt-4 rounded-3xl border border-gold-500/25 bg-white p-8 text-center shadow-card">
+      <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-gold-gradient text-night">
+        <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 13l4 4L19 7" />
+        </svg>
+      </span>
+      <h1 className="mt-5 font-serif text-2xl font-bold text-ink sm:text-3xl">Booking Confirmed!</h1>
+      <p className="mt-2 text-sm text-ink/70">
+        Thank you, {name.split(" ")[0]}. Your <strong>{item.title}</strong> is booked
+        {slot ? (
+          <>
+            {" "}for <strong>{fmtDate(slot.date)}, {slot.time}</strong>
+          </>
+        ) : null}
+        .
+      </p>
+
+      {/* clear next steps so the person knows where to go */}
+      <div className="mt-6 rounded-2xl border border-gold-500/20 bg-gold-50/50 p-5 text-left">
+        <p className="text-sm font-bold text-ink">आगे क्या करें?</p>
+        {type === "report" ? (
+          <p className="mt-1.5 text-sm leading-relaxed text-ink/70">
+            Apni report ab <strong>My Account</strong> me phone number daal ke kabhi bhi dekh/download kar sakte hain.
+            Koi query ho toh WhatsApp karein: <a href="https://wa.me/919415312590" className="font-semibold text-gold-700 underline">+91 94153 12590</a>.
+          </p>
+        ) : type === "consultation" && !isOnline ? (
+          <p className="mt-1.5 text-sm leading-relaxed text-ink/70">
+            Yeh ek <strong>offline / in-person</strong> consultation hai — apne booked slot par humare office pahunch jaayein.
+            Address aur exact location WhatsApp/SMS par bhej di jaayegi. Koi confusion ho toh call/WhatsApp karein:{" "}
+            <a href="https://wa.me/919415312590" className="font-semibold text-gold-700 underline">+91 94153 12590</a>.
+          </p>
+        ) : (
+          <p className="mt-1.5 text-sm leading-relaxed text-ink/70">
+            Yeh ek <strong>online</strong> session hai — aapke booked slot se pehle Google Meet/WhatsApp video-call ka link
+            aapke phone/email par bhej diya jaayega. Kahin jaane ki zaroorat nahi, bas apne slot time par phone/laptop ke paas rahein.
+            Koi query ho toh WhatsApp karein: <a href="https://wa.me/919415312590" className="font-semibold text-gold-700 underline">+91 94153 12590</a>.
           </p>
         )}
       </div>
 
-      {/* bulk generate */}
-      <div className="mb-6 rounded-2xl border border-emerald-300/50 bg-emerald-50/40 p-5 shadow-card">
-        <h3 className="font-serif text-lg font-bold text-ink">Bulk Generate Slots</h3>
-        <p className="mb-4 text-sm text-ink/55">
-          Fills 11:00 AM–2:00 PM &amp; 6:00 PM–8:00 PM (15-min slots · 5-min break) for the next N days. Existing slots are skipped.
-        </p>
-        <div className="flex flex-wrap items-end gap-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink/60">Days from today</label>
-            <input
-              type="number"
-              min={1}
-              max={120}
-              className={inputCls}
-              value={genDays}
-              onChange={(e) => setGenDays(Number(e.target.value))}
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm font-semibold text-sky-700">
-            <input type="checkbox" checked={genOnline} onChange={(e) => setGenOnline(e.target.checked)} /> 🌐 Online
-          </label>
-          <label className="flex items-center gap-2 text-sm font-semibold text-rose-700">
-            <input type="checkbox" checked={genOffline} onChange={(e) => setGenOffline(e.target.checked)} /> 📍 Offline
-          </label>
-          <button
-            type="button"
-            onClick={() => { setGenDays(60); generateBulk(60); }}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
-          >
-            Generate 2 Months
-          </button>
-          <button
-            type="button"
-            onClick={() => generateBulk()}
-            className="rounded-lg border border-emerald-500/50 bg-white px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
-          >
-            Generate {genDays} Days
-          </button>
-        </div>
-      </div>
-
-      {/* filters */}
-      <div className="mb-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => setTypeFilter("all")} className={pillCls(typeFilter === "all")}>
-          All Types
-        </button>
-        <button type="button" onClick={() => setTypeFilter("online")} className={pillCls(typeFilter === "online")}>
-          🌐 Online
-        </button>
-        <button type="button" onClick={() => setTypeFilter("offline")} className={pillCls(typeFilter === "offline")}>
-          📍 Offline
-        </button>
-      </div>
-      <div className="mb-6 flex flex-wrap gap-2">
-        <button type="button" onClick={() => setDateFilter("all")} className={pillCls(dateFilter === "all")}>
-          All Dates
-        </button>
-        {allDates.map((d) => (
-          <button key={d} type="button" onClick={() => setDateFilter(d)} className={pillCls(dateFilter === d)}>
-            {d}
-          </button>
-        ))}
-      </div>
-
-      {/* grouped list */}
-      <div className="space-y-4">
-        {grouped.map(([d, slots]) => {
-          const onlineCount = slots.filter((s) => norm(s) === "online").length;
-          const offlineCount = slots.filter((s) => norm(s) === "offline").length;
-          return (
-            <div key={d} className="rounded-2xl border border-ink/10 bg-white p-4 shadow-card">
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <span className="grid h-7 w-7 place-items-center rounded-lg bg-gold-100 text-sm">📅</span>
-                <p className="font-semibold text-ink">{fmtDate(d)}</p>
-                <span className="text-sm text-ink/40">{slots.length} slots</span>
-                {onlineCount > 0 && (
-                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-                    {onlineCount} online
-                  </span>
-                )}
-                {offlineCount > 0 && (
-                  <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                    {offlineCount} offline
-                  </span>
-                )}
-                {slots.some((s) => s.dayOff) ? (
-                  <button type="button" onClick={() => reopenDay(d)} className="ml-auto rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
-                    ✅ Reopen Day
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => confirm(`${fmtDate(d)} ka poora din OFF karna hai?`) && markDayOff(d)} className="ml-auto rounded-lg border border-rose-300 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100">
-                    🚫 Day Off
-                  </button>
-                )}
-              </div>
-
-              {(() => {
-                const off = slots.filter((s) => norm(s) === "offline");
-                const on = slots.filter((s) => norm(s) === "online");
-                const pill = (s: Slot) => {
-                  const isOnline = norm(s) === "online";
-                  const tone = s.booked
-                    ? "border-rose-300 bg-rose-50 text-rose-700"
-                    : isOnline
-                    ? "border-sky-300 bg-sky-50 text-sky-800"
-                    : "border-amber-400 bg-amber-50 text-amber-800";
-                  return (
-                    <div key={s.id} className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${tone}`}>
-                      <span className={`grid h-5 w-5 place-items-center rounded-full text-[0.7rem] ${isOnline ? "bg-sky-100" : "bg-amber-100"}`}>{isOnline ? "🌐" : "📍"}</span>
-                      <span className="font-semibold">{s.time}</span>
-                      {s.booked && <span className="text-xs font-medium">{s.dayOff ? "(Off)" : "(Booked)"}</span>}
-                      <button type="button" onClick={() => toggleBooked(s.id)} className="ml-1 text-xs font-semibold underline decoration-dotted hover:opacity-70">
-                        {s.booked ? "Free up" : "Disable"}
-                      </button>
-                      <button type="button" onClick={() => remove(s.id)} className="text-rose-500 hover:text-rose-700" aria-label="Delete slot">🗑</button>
-                    </div>
-                  );
-                };
-                return (
-                  <div className="space-y-3">
-                    {off.length > 0 && (
-                      <div className="rounded-xl bg-amber-50/50 p-3">
-                        <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-700">📍 Offline · {off.length} slots</p>
-                        <div className="flex flex-wrap gap-2">{off.map(pill)}</div>
-                      </div>
-                    )}
-                    {on.length > 0 && (
-                      <div className="rounded-xl bg-sky-50/50 p-3">
-                        <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-sky-700">🌐 Online · {on.length} slots</p>
-                        <div className="flex flex-wrap gap-2">{on.map(pill)}</div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-          );
-        })}
-
-        {grouped.length === 0 && (
-          <div className="rounded-xl border border-dashed border-ink/15 p-8 text-center text-ink/50">
-            No slots match these filters.
-          </div>
-        )}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <a href="/my-account" className="inline-block rounded-lg bg-gold-gradient px-6 py-3 text-sm font-semibold uppercase tracking-wider text-night shadow-gold-btn">
+          Go to My Account →
+        </a>
+        <a href="/" className="inline-block rounded-lg border border-gold-500/40 bg-white px-6 py-3 text-sm font-semibold uppercase tracking-wider text-gold-700">
+          Back to Home
+        </a>
       </div>
     </div>
   );
