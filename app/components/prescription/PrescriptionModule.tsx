@@ -969,6 +969,35 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                 ))}
               </div>
 
+              {/* Sade Sati / Dhaiya — poori kundali ka status */}
+              {(() => {
+                type SS = { moonSign: string; state: "sade" | "dhaiya" | "none"; headline: string; periods: { kind: string; label: string; start: string; end: string; status: "past" | "current" | "future"; phases: { label: string; sign: string; start: string; end: string }[] }[] };
+                const ss = (kundali as { sadeSati?: SS } | null)?.sadeSati;
+                if (!ss) return null;
+                const f = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+                const tone = ss.state === "sade" ? "border-red-300 bg-red-50 text-red-800" : ss.state === "dhaiya" ? "border-amber-300 bg-amber-50 text-amber-800" : "border-emerald-300 bg-emerald-50 text-emerald-800";
+                return (
+                  <div className={`mt-4 rounded-xl border-2 px-3 py-2 ${tone}`}>
+                    <p className="text-sm font-bold">🪐 शनि — {ss.headline} <span className="font-normal opacity-70">· चंद्र राशि: {ss.moonSign}</span></p>
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-[11px] font-semibold underline decoration-dotted">पूरी कुण्डली की साढ़ेसाती / ढैया (भूत · वर्तमान · भविष्य)</summary>
+                      <div className="mt-1.5 space-y-1.5">
+                        {ss.periods.map((p, i) => (
+                          <div key={i} className={`rounded-lg border px-2.5 py-1.5 text-xs ${p.status === "current" ? "border-amber-400 bg-amber-100 font-semibold" : p.status === "past" ? "border-ink/10 bg-white text-ink/50" : "border-blue-200 bg-blue-50 text-blue-900"}`}>
+                            <b>{p.label}</b> — {f(p.start)} से {f(p.end)} <span className="opacity-70">({p.status === "current" ? "वर्तमान" : p.status === "past" ? "भूत" : "भविष्य"})</span>
+                            {p.phases.length > 0 && (
+                              <ul className="mt-0.5 list-disc pl-4 font-normal">
+                                {p.phases.map((ph, j) => <li key={j}>{ph.label} · {ph.sign}: {f(ph.start)} – {f(ph.end)}</li>)}
+                              </ul>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+                );
+              })()}
+
               <button
                 type="button"
                 onClick={() => setDashaOpen((v) => !v)}
@@ -1331,6 +1360,7 @@ export function PrescriptionPad({ initial }: { initial?: PadInitial } = {}) {
                 </div>
                 <div className="space-y-1 text-sm">
                   <p><b>महादशा —</b> {mahadasha}</p><p><b>अन्तर्दशा —</b> {antardasha}</p><p><b>प्र० दशा —</b> {pratyantar}</p><p><b>दोष —</b> {dosha}</p><p><b>योग —</b> {yog}</p>
+                  {(() => { const ss = (kundali as { sadeSati?: { headline: string } } | null)?.sadeSati; return ss ? <p><b>साढ़ेसाती —</b> {ss.headline}</p> : null; })()}
                 </div>
               </div>
               {/* Dasha tree in print — Mahadasha → Antardasha → Pratyantar */}
