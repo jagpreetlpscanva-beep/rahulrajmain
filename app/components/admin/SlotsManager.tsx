@@ -151,7 +151,27 @@ export function SlotsManager() {
 
   const remove = (id: string) => save(items.filter((s) => s.id !== id));
   const toggleBooked = (id: string) =>
-    save(items.map((s) => (s.id === id ? { ...s, booked: !s.booked } : s)));
+    save(items.map((s) => (s.id === id ? { ...s, booked: !s.booked, dayOff: undefined } : s)));
+
+  // ── Full Day Off: us date ke saare slots (online + offline) ek click me band ──
+  // Already booked slots ko haath nahi lagate; slots na ho to band slots bana dete hain
+  // taaki "Generate" dobara us din ko khol na de.
+  const markDayOff = (d: string) => {
+    if (!d) { setFeedback("Please choose a date first."); return; }
+    const have = new Set(items.filter((s) => s.date === d).map((s) => `${s.time}|${norm(s)}`));
+    const created: Slot[] = [];
+    for (const t of DAY_TIMES) for (const ty of ["online", "offline"] as const) {
+      if (!have.has(`${t}|${ty}`)) created.push({ id: newId("slot"), date: d, time: t, type: ty, booked: true, dayOff: true });
+    }
+    const updated = items.map((s) => (s.date === d && !s.booked ? { ...s, booked: true, dayOff: true } : s));
+    save([...updated, ...created]);
+    setDateFilter(d);
+    setFeedback(`✓ ${fmtDate(d)} — poora din OFF kar diya. Customers ko is din koi slot nahi dikhega.`);
+  };
+  const reopenDay = (d: string) => {
+    save(items.map((s) => (s.date === d && s.dayOff ? { ...s, booked: false, dayOff: undefined } : s)));
+    setFeedback(`✓ ${fmtDate(d)} — din wapas khol diya.`);
+  };
 
   const sorted = useMemo(
     () => [...items].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)),
@@ -288,6 +308,13 @@ export function SlotsManager() {
           >
             Add Full Day
           </button>
+          <button
+            type="button"
+            onClick={() => confirm(`${date ? fmtDate(date) : "Is date"} ka poora din OFF karna hai?`) && markDayOff(date)}
+            className="rounded-lg border border-rose-300 bg-rose-50 px-5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100"
+          >
+            🚫 Full Day Off
+          </button>
         </div>
         {feedback && (
           <p className={`mt-3 text-sm font-medium ${feedback.startsWith("✓") ? "text-emerald-600" : "text-rose-600"}`}>
@@ -381,6 +408,15 @@ export function SlotsManager() {
                     {offlineCount} offline
                   </span>
                 )}
+                {slots.some((s) => s.dayOff) ? (
+                  <button type="button" onClick={() => reopenDay(d)} className="ml-auto rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100">
+                    ✅ Reopen Day
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => confirm(`${fmtDate(d)} ka poora din OFF karna hai?`) && markDayOff(d)} className="ml-auto rounded-lg border border-rose-300 bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100">
+                    🚫 Day Off
+                  </button>
+                )}
               </div>
 
               {(() => {
@@ -397,7 +433,7 @@ export function SlotsManager() {
                     <div key={s.id} className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${tone}`}>
                       <span className={`grid h-5 w-5 place-items-center rounded-full text-[0.7rem] ${isOnline ? "bg-sky-100" : "bg-amber-100"}`}>{isOnline ? "🌐" : "📍"}</span>
                       <span className="font-semibold">{s.time}</span>
-                      {s.booked && <span className="text-xs font-medium">(Booked)</span>}
+                      {s.booked && <span className="text-xs font-medium">{s.dayOff ? "(Off)" : "(Booked)"}</span>}
                       <button type="button" onClick={() => toggleBooked(s.id)} className="ml-1 text-xs font-semibold underline decoration-dotted hover:opacity-70">
                         {s.booked ? "Free up" : "Disable"}
                       </button>
